@@ -14,14 +14,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { getPageMusic } from '../christmas-music.js?v=20261214f';
+import { getPageMusic } from '../christmas-music.js?v=20261214g';
 
 const MODEL_PATH = './blender/christmas_tree.glb';
-
-const params = new URLSearchParams(location.search);
-const isStillMode = params.has('still');
-const angleParam = params.get('angle');
-const introParam = params.has('intro') ? THREE.MathUtils.clamp(Number(params.get('intro')) || 0, 0, 1) : null;
 
 const canvas = document.getElementById('blender-canvas');
 const hudStatus = document.getElementById('hud-status');
@@ -58,11 +53,7 @@ const DEFAULT_CAM_POS = new THREE.Vector3(1.18, 0.48, 6.05);
 const DEFAULT_TARGET = new THREE.Vector3(0.04, 1.64, 0.0);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
-if (angleParam === 'side') {
-  camera.position.set(5.95, 0.56, 1.45);
-} else {
-  camera.position.copy(DEFAULT_CAM_POS);
-}
+camera.position.copy(DEFAULT_CAM_POS);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(DEFAULT_TARGET);
@@ -73,7 +64,7 @@ controls.minDistance = 2.6;
 controls.maxDistance = 13.0;
 controls.minPolarAngle = 0.38;
 controls.maxPolarAngle = Math.PI * 0.515;
-controls.autoRotate = !isStillMode && angleParam !== 'side';
+controls.autoRotate = false;
 controls.autoRotateSpeed = 0.55;
 controls.update();
 
@@ -727,11 +718,11 @@ const INTRO_CAM_START = new THREE.Vector3(2.45, 2.25, 9.2);
 const INTRO_TARGET_START = new THREE.Vector3(0.0, 1.38, 0.0);
 const introItems = [];
 const introState = {
-  active: !isStillMode && introParam === null && angleParam !== 'side',
+  active: true,
   elapsed: 0,
   duration: 2.85,
-  progress: isStillMode || angleParam === 'side' ? 1 : (introParam ?? 0),
-  lightIntensityMul: isStillMode || angleParam === 'side' ? 1 : 0,
+  progress: 0,
+  lightIntensityMul: 0,
   starBurstFired: false,
   cameraYielded: false,
 };
@@ -827,7 +818,7 @@ function replayIntro() {
   pageMusic?.chime([67, 72, 76, 79]);
 }
 
-if (hudStatus) hudStatus.textContent = 'GLB:LOADING';
+if (hudStatus) hudStatus.textContent = '模型加载中...';
 
 new GLTFLoader().load(
   MODEL_PATH,
@@ -923,61 +914,22 @@ new GLTFLoader().load(
     });
 
     scene.add(model);
-    if (introState.active) {
-      controls.autoRotate = false;
-      applyIntroAtProgress(0);
-      controls.update();
-      if (hudStatus) hudStatus.textContent = 'INTRO:0%';
-    } else if (introParam !== null) {
-      introState.starBurstFired = introParam >= 0.85;
-      applyIntroAtProgress(introParam);
-      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
-    } else {
-      introState.lightIntensityMul = 1;
-      if (hudStatus) hudStatus.textContent = 'GLB:READY · BLOOM';
-    }
+    controls.autoRotate = false;
+    applyIntroAtProgress(0);
+    controls.update();
+    if (hudStatus) hudStatus.textContent = '开场点亮中...';
     updateButtons();
-    window.__blenderWeb = {
-      ready: true,
-      model: MODEL_PATH,
-      bloomOn: () => fxState.bloomOn,
-      lightsOn: () => fxState.lightsOn,
-      getFxState: () => ({
-        spread: Number(fxState.spread.toFixed(3)),
-        targetSpread: fxState.targetSpread,
-        themeIndex: fxState.themeIndex,
-        themeName: AURA_THEMES[fxState.themeIndex].name,
-        snowSpeedMul: Number(fxState.snowSpeedMul.toFixed(2)),
-        starFocus: Number(fxState.starFocus.toFixed(3)),
-        stripDir: fxState.stripDir,
-        stripProgress: Number(fxState.stripProgress.toFixed(3)),
-        targetStripProgress: Number(fxState.targetStripProgress.toFixed(3)),
-        heartActive: fxState.heartActive,
-        heartProgress: Number(fxState.heartProgress.toFixed(3)),
-        introActive: introState.active,
-        introProgress: Number(introState.progress.toFixed(3)),
-        activeEffectLabel: fxState.activeEffectLabel,
-      }),
-      replayIntro: () => replayIntro(),
-      setAngle: (x, y, z) => {
-        controls.autoRotate = false;
-        camera.position.set(x, y, z);
-        controls.update();
-        updateButtons();
-      },
-      triggerFx: (gestureName, opts) => api.triggerGesture(gestureName, opts),
-    };
   },
   undefined,
   (err) => {
     console.error('Failed to load GLB:', err);
-    if (hudStatus) hudStatus.textContent = 'GLB:ERROR';
+    if (hudStatus) hudStatus.textContent = '场景加载失败，请刷新重试';
   },
 );
 
 // --- Controls & UI ---
 function updateButtons() {
-  if (btnSpin) btnSpin.textContent = controls.autoRotate ? '⏸ 暂停绕树' : '▶ 低角绕树';
+  if (btnSpin) btnSpin.textContent = controls.autoRotate ? '⏸ 暂停旋转' : '▶ 自动旋转';
   if (btnBloom) btnBloom.textContent = fxState.bloomOn ? '✧ 辉光:开' : '✧ 辉光:关';
   if (btnLights) btnLights.textContent = fxState.lightsOn ? '✦ 彩灯:开' : '✦ 彩灯:关';
 }
@@ -1014,8 +966,8 @@ function setLights(on) {
 function setBloom(on) {
   fxState.bloomOn = on;
   bloomPass.enabled = on;
-  if (hudStatus && loadedRoot) {
-    hudStatus.textContent = on ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
+  if (hudStatus && loadedRoot && !introState.active) {
+    hudStatus.textContent = on ? '雪夜森林 · 辉光开启' : '雪夜森林 · 纯净夜景';
   }
   updateButtons();
 }
@@ -1184,7 +1136,6 @@ export const sceneFxApi = {
     }
   },
 };
-const api = sceneFxApi;
 
 // --- Animation Loop ---
 const clock = new THREE.Clock();
@@ -1192,21 +1143,21 @@ let elapsed = 0;
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
-  if (!isStillMode) elapsed += dt;
+  elapsed += dt;
 
   // 0. 3D Choreography Entrance Animation
-  if (introState.active && loadedRoot && !isStillMode) {
+  if (introState.active && loadedRoot) {
     introState.elapsed += dt;
     introState.progress = Math.min(1, introState.elapsed / introState.duration);
     applyIntroAtProgress(introState.progress);
     if (introState.progress >= 1) {
       introState.active = false;
       introState.lightIntensityMul = 1;
-      controls.autoRotate = angleParam !== 'side';
+      controls.autoRotate = true;
       updateButtons();
-      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
+      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? '雪夜森林 · 辉光开启' : '雪夜森林 · 纯净夜景';
     } else if (hudStatus) {
-      hudStatus.textContent = `INTRO:${Math.round(introState.progress * 100)}%`;
+      hudStatus.textContent = '开场点亮中...';
     }
   }
 
@@ -1273,7 +1224,7 @@ renderer.setAnimationLoop(() => {
     fxState.activeEffectLabel = '灯带已关闭';
   }
   syncSpiralStripVisuals(elapsed);
-  if (!isStillMode && Math.abs(fxState.stripProgress - prevStripP) > 0.0025 && fxState.lightsOn) {
+  if (Math.abs(fxState.stripProgress - prevStripP) > 0.0025 && fxState.lightsOn) {
     const pt = spiralStrip.curve.getPointAt(THREE.MathUtils.clamp(fxState.stripProgress, 0, 1));
     spawnStripTipSpark(pt.x, pt.y, pt.z, AURA_THEMES[fxState.themeIndex].star);
   }
@@ -1291,19 +1242,17 @@ renderer.setAnimationLoop(() => {
   }
 
   // Subtle camera elevation / zoom modulation for Pointing_Up star focus & hand steering
-  if (!isStillMode) {
-    const desiredTargetY = THREE.MathUtils.lerp(DEFAULT_TARGET.y, 2.35, fxState.starFocus);
-    controls.target.y += (desiredTargetY - controls.target.y) * Math.min(1, dt * 4.0);
-    if (Math.abs(fxState.handYawVel) > 0.01) {
-      const offset = camera.position.clone().sub(controls.target);
-      offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -fxState.handYawVel * dt);
-      camera.position.copy(controls.target).add(offset);
-    }
+  const desiredTargetY = THREE.MathUtils.lerp(DEFAULT_TARGET.y, 2.35, fxState.starFocus);
+  controls.target.y += (desiredTargetY - controls.target.y) * Math.min(1, dt * 4.0);
+  if (Math.abs(fxState.handYawVel) > 0.01) {
+    const offset = camera.position.clone().sub(controls.target);
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -fxState.handYawVel * dt);
+    camera.position.copy(controls.target).add(offset);
   }
 
   // 3. Fairy-Light Twinkle + Sky Star Shimmer (respects smooth entrance ignition!)
-  if (fxState.lightsOn && (!isStillMode || introParam !== null)) {
-    const lMul = introState.active || introParam !== null ? introState.lightIntensityMul : 1.0;
+  if (fxState.lightsOn) {
+    const lMul = introState.active ? introState.lightIntensityMul : 1.0;
     const twinkle = (3.8 + 0.85 * Math.sin(elapsed * 2.4) + fxState.spread * 1.1) * lMul;
     for (const m of bulbMaterials) m.emissiveIntensity = twinkle;
     stripTubeMat.emissiveIntensity = (3.9 + 0.65 * Math.sin(elapsed * 3.0)) * lMul;
@@ -1313,57 +1262,55 @@ renderer.setAnimationLoop(() => {
     treeWarmLow.intensity = 1.5 * lMul;
     starGlowLight.intensity = (1.8 + 0.35 * Math.cos(elapsed * 1.9) + fxState.starFocus * 1.5) * lMul;
   }
-  if (starPointsMat && !isStillMode) {
+  if (starPointsMat) {
     starPointsMat.opacity = 0.62 + 0.24 * Math.sin(elapsed * 1.7);
   }
 
   // 4. Dynamic Falling Snowflakes (active continuous downward fall + vortex gust!)
-  if (!isStillMode) {
-    const snowMul = fxState.snowSpeedMul;
-    const windX = 0.42 * snowMul + Math.sin(elapsed * 0.55) * 0.28;
-    const windZ = 0.18 * snowMul + Math.cos(elapsed * 0.42) * 0.22;
-    for (const layer of snowLayers) {
-      const arr = layer.pos;
-      const hx = layer.spanX * 0.5;
-      const hz = layer.spanZ * 0.5;
-      for (let i = 0; i < layer.count; i++) {
-        const ix = i * 3;
-        arr[ix + 1] -= layer.speed[i] * snowMul * dt;
-        const wobble = Math.sin(elapsed * 1.4 + layer.phase[i]) * layer.drift[i];
-        const swirl = snowMul > 1.5 ? Math.atan2(arr[ix + 2], arr[ix]) : 0;
-        const vortexX = snowMul > 1.5 ? -Math.sin(swirl) * 0.9 * dt : 0;
-        const vortexZ = snowMul > 1.5 ? Math.cos(swirl) * 0.9 * dt : 0;
-        arr[ix] += (windX + wobble) * dt + vortexX;
-        arr[ix + 2] += (windZ + Math.cos(elapsed * 1.1 + layer.phase[i]) * 0.35) * dt + vortexZ;
-
-        if (arr[ix + 1] < 0.02) arr[ix + 1] = layer.maxY;
-        if (arr[ix] > hx) arr[ix] -= layer.spanX;
-        if (arr[ix] < -hx) arr[ix] += layer.spanX;
-        if (arr[ix + 2] > hz) arr[ix + 2] -= layer.spanZ;
-        if (arr[ix + 2] < -hz) arr[ix + 2] += layer.spanZ;
-      }
-      layer.geo.attributes.position.needsUpdate = true;
-    }
-
-    // 5. Golden Rising Wish Sparkles
-    let wishDirty = false;
-    for (let i = 0; i < wishCount; i++) {
-      if (wishAge[i] < 0) continue;
-      wishDirty = true;
-      wishAge[i] += dt;
-      if (wishAge[i] > 2.2) {
-        wishAge[i] = -1;
-        wishPos[i * 3 + 1] = -20;
-        continue;
-      }
+  const snowMul = fxState.snowSpeedMul;
+  const windX = 0.42 * snowMul + Math.sin(elapsed * 0.55) * 0.28;
+  const windZ = 0.18 * snowMul + Math.cos(elapsed * 0.42) * 0.22;
+  for (const layer of snowLayers) {
+    const arr = layer.pos;
+    const hx = layer.spanX * 0.5;
+    const hz = layer.spanZ * 0.5;
+    for (let i = 0; i < layer.count; i++) {
       const ix = i * 3;
-      const swirlA = elapsed * 2.2 + i * 0.3;
-      wishPos[ix] += (wishVel[ix] * (1 - wishAge[i] * 0.35) + Math.cos(swirlA) * 0.35) * dt;
-      wishPos[ix + 1] += wishVel[ix + 1] * dt;
-      wishPos[ix + 2] += (wishVel[ix + 2] * (1 - wishAge[i] * 0.35) + Math.sin(swirlA) * 0.35) * dt;
+      arr[ix + 1] -= layer.speed[i] * snowMul * dt;
+      const wobble = Math.sin(elapsed * 1.4 + layer.phase[i]) * layer.drift[i];
+      const swirl = snowMul > 1.5 ? Math.atan2(arr[ix + 2], arr[ix]) : 0;
+      const vortexX = snowMul > 1.5 ? -Math.sin(swirl) * 0.9 * dt : 0;
+      const vortexZ = snowMul > 1.5 ? Math.cos(swirl) * 0.9 * dt : 0;
+      arr[ix] += (windX + wobble) * dt + vortexX;
+      arr[ix + 2] += (windZ + Math.cos(elapsed * 1.1 + layer.phase[i]) * 0.35) * dt + vortexZ;
+
+      if (arr[ix + 1] < 0.02) arr[ix + 1] = layer.maxY;
+      if (arr[ix] > hx) arr[ix] -= layer.spanX;
+      if (arr[ix] < -hx) arr[ix] += layer.spanX;
+      if (arr[ix + 2] > hz) arr[ix + 2] -= layer.spanZ;
+      if (arr[ix + 2] < -hz) arr[ix + 2] += layer.spanZ;
     }
-    if (wishDirty) wishGeo.attributes.position.needsUpdate = true;
+    layer.geo.attributes.position.needsUpdate = true;
   }
+
+  // 5. Golden Rising Wish Sparkles
+  let wishDirty = false;
+  for (let i = 0; i < wishCount; i++) {
+    if (wishAge[i] < 0) continue;
+    wishDirty = true;
+    wishAge[i] += dt;
+    if (wishAge[i] > 2.2) {
+      wishAge[i] = -1;
+      wishPos[i * 3 + 1] = -20;
+      continue;
+    }
+    const ix = i * 3;
+    const swirlA = elapsed * 2.2 + i * 0.3;
+    wishPos[ix] += (wishVel[ix] * (1 - wishAge[i] * 0.35) + Math.cos(swirlA) * 0.35) * dt;
+    wishPos[ix + 1] += wishVel[ix + 1] * dt;
+    wishPos[ix + 2] += (wishVel[ix + 2] * (1 - wishAge[i] * 0.35) + Math.sin(swirlA) * 0.35) * dt;
+  }
+  if (wishDirty) wishGeo.attributes.position.needsUpdate = true;
 
   controls.update();
   composer.render();

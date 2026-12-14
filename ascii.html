@@ -100,7 +100,7 @@
       transform: translateX(-50%);
       z-index: 10;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       justify-content: center;
       gap: 6px;
       padding: 6px 8px;
@@ -109,6 +109,14 @@
       border: 1px solid var(--hud-border);
       backdrop-filter: blur(12px);
       transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    @media (max-width: 780px) {
+      .hud-dock {
+        flex-wrap: wrap;
+        max-width: calc(100vw - 24px);
+        border-radius: 16px;
+      }
     }
 
     .hud-btn {
@@ -162,13 +170,12 @@
 
   <header class="hud-top">
     <div class="hud-title">
-      <span>* MERRY CHRISTMAS // ASCII_3D</span>
-      <span id="hud-status">SCAN:RISING</span>
+      <span>* Merry Christmas · 字符霓虹</span>
+      <span id="hud-status">字符扫描中</span>
     </div>
     <div class="hud-meta">
-      <span id="hud-mode">THEME:极光圣诞</span> ·
-      <span id="hud-fps">60 FPS</span> ·
-      <span>拖拽旋转 / [H] 隐藏UI</span>
+      <span id="hud-mode">主题:极光圣诞</span> ·
+      <span>拖拽旋转 · [H] 隐藏界面</span>
     </div>
   </header>
 
@@ -183,8 +190,8 @@
     <a class="hud-btn" href="./index.html" title="切换至 3D 圣诞树手势互动版">★ 3D 互动版</a>
   </nav>
 
-  <script type="module" src="./christmas-music.js?v=20261214f"></script>
+  <script type="module" src="./christmas-music.js?v=20261214g"></script>
   <script src="./ascii-kit.js"></script>
-  <script src="./scene.js?v=20261214f"></script>
+  <script src="./scene.js?v=20261214g"></script>
 </body>
 </html>

@@ -26,23 +26,12 @@
  * LIGHT      Tilted upper-left view light [-0.58, 0.64, 0.50] with >= 30% color floor.
  * MOTION     Slow orbit (0.20 rad/s), gentle aurora drift, staggered light twinkle,
  *            falling snow trails (0.55 fade), interactive drag-orbit + replay ('R').
- * QA         ?still, ?t=<sec>, ?scan=<0..1>, ?view=value|depth|type|edge, ?theme=holiday|green|amber
  */
 
 (function () {
-  const params = new URLSearchParams(location.search);
-  const still = params.has('still');
-  const fixedTimeParam = params.get('t');
-  const fixedScanParam = params.get('scan');
-  const debugView = params.get('view'); // value | depth | type | edge
-  const initialTheme = ['holiday', 'green', 'amber'].includes(params.get('theme'))
-    ? params.get('theme')
-    : 'holiday';
-
   const canvas = document.getElementById('ascii-canvas');
   const hudStatus = document.getElementById('hud-status');
   const hudMode = document.getElementById('hud-mode');
-  const hudFps = document.getElementById('hud-fps');
   const btnReplay = document.getElementById('btn-replay');
   const btnSpin = document.getElementById('btn-spin');
   const btnLights = document.getElementById('btn-lights');
@@ -114,8 +103,8 @@
     },
   };
 
-  let currentTheme = initialTheme;
-  let spinning = !still;
+  let currentTheme = 'holiday';
+  let spinning = true;
   let lightsOn = true;
   let crtScanlines = true;
 
@@ -455,21 +444,16 @@
   let lastPointerX = 0;
   let lastPointerY = 0;
 
-  let simTime = fixedTimeParam != null ? Number(fixedTimeParam) || 0 : 0;
+  let simTime = 0;
   let lastFrameMs = performance.now();
 
   const ENTRANCE_DURATION = 2.6;
-  let entranceElapsed = still && fixedScanParam == null ? ENTRANCE_DURATION + 1 : 0;
-  let entranceDone = entranceElapsed >= ENTRANCE_DURATION;
+  let entranceElapsed = 0;
+  let entranceDone = false;
   let scanRowCurrent = -10;
   let activeHalos = [];
   let moonHalo = null;
   let starHalo = null;
-
-  // FPS counter
-  let fpsAcc = 0;
-  let fpsFrames = 0;
-  let fpsValue = 60;
 
   function triggerReplay() {
     entranceElapsed = 0;
@@ -488,8 +472,8 @@
   }
 
   function updateHud() {
-    if (hudMode) hudMode.textContent = `THEME:${THEMES[currentTheme].label}`;
-    if (hudStatus) hudStatus.textContent = entranceDone ? 'SCAN:LOCKED' : 'SCAN:RISING';
+    if (hudMode) hudMode.textContent = `主题:${THEMES[currentTheme].label}`;
+    if (hudStatus) hudStatus.textContent = entranceDone ? '霓虹常亮' : '字符扫描中';
     if (btnSpin) btnSpin.textContent = spinning ? '⏸ 暂停旋转' : '▶ 继续旋转';
     if (btnLights) btnLights.textContent = lightsOn ? '✦ 彩灯:开' : '✧ 彩灯:关';
     if (btnTheme) btnTheme.textContent = `◈ ${THEMES[currentTheme].label}`;
@@ -595,16 +579,14 @@
     }
 
     // Occasional shooting stars (with trails)
-    if (!still) {
-      for (const sh of shootingStars) {
-        const cycle = (t + sh.offset) % sh.period;
-        if (cycle < 0.75) {
-          const u = cycle / 0.75;
-          const sx = (sh.x0 + sh.dx * u) * W;
-          const sy = (sh.y0 + sh.dy * u) * H;
-          const fade = Math.sin(u * Math.PI);
-          A.putPx(sx, sy, '*', 235 * fade, 248 * fade, 255 * fade, -5e8, true);
-        }
+    for (const sh of shootingStars) {
+      const cycle = (t + sh.offset) % sh.period;
+      if (cycle < 0.75) {
+        const u = cycle / 0.75;
+        const sx = (sh.x0 + sh.dx * u) * W;
+        const sy = (sh.y0 + sh.dy * u) * H;
+        const fade = Math.sin(u * Math.PI);
+        A.putPx(sx, sy, '*', 235 * fade, 248 * fade, 255 * fade, -5e8, true);
       }
     }
   }
@@ -668,50 +650,15 @@
       const fx = ((sf.fx + sf.vx * t + sf.swayAmp * Math.sin(t * sf.swayFreq + sf.phase)) % 1 + 1) % 1;
       const fy = ((sf.fy + sf.vy * t) % 1 + 1) % 1;
       const depth = -(camDist - sf.z);
-      A.putPx(fx * W, fy * H, sf.ch, 215, 230, 255, depth, !still);
+      A.putPx(fx * W, fy * H, sf.ch, 215, 230, 255, depth, true);
     }
   }
 
-  // ---- Post-Resolve Grid Processing: Debug Views + Phosphor Themes + Scanline Entrance ----
+  // ---- Post-Resolve Grid Processing: Phosphor Themes + Scanline Entrance ----
   const SCRAMBLE_GLYPHS = '.:-=+*|/\\_~^'.split('').map((c) => c.charCodeAt(0));
-  const TYPE_COLORS = [
-    [95, 225, 130],  // 0 tree foliage
-    [245, 70, 90],   // 1 crimson gift
-    [255, 195, 65],  // 2 gold gift
-    [135, 150, 210], // 3 snow
-    [175, 115, 65],  // 4 trunk
-    [255, 240, 110], // 5 star
-    [250, 95, 175],  // 6 rose gift
-    [255, 245, 200], // 7 ribbon
-    [225, 235, 255], // 8 snowman
-    [255, 60, 85],   // 9 scarf
-    [240, 240, 200], // 10 moon
-    [120, 130, 165], // 11 top hat
-  ];
 
   function applyPostProcess(grid) {
-    const { cols, rows, chr, cr, cg, cb, mov, cellMode, cellLum, cellType } = grid;
-
-    // Optional debug inspection views (?view=value|depth|type|edge)
-    if (debugView) {
-      for (let i = 0; i < cols * rows; i++) {
-        if (!chr[i] || chr[i] === 32) continue;
-        if (debugView === 'value') {
-          const v = Math.min(255, Math.max(25, cellLum[i] * 255));
-          cr[i] = v; cg[i] = v; cb[i] = v;
-        } else if (debugView === 'edge') {
-          if (cellMode[i] === 2) { cr[i] = 255; cg[i] = 155; cb[i] = 55; }       // silhouette -> orange
-          else if (cellMode[i] === 3) { cr[i] = 65; cg[i] = 235, cb[i] = 255; }  // splitEdge -> cyan
-          else { cr[i] = 135; cg[i] = 145; cb[i] = 165; }                        // fill / overlay -> grey
-        } else if (debugView === 'type') {
-          const tc = TYPE_COLORS[cellType[i]] || [180, 180, 180];
-          cr[i] = tc[0]; cg[i] = tc[1]; cb[i] = tc[2];
-        } else if (debugView === 'depth') {
-          const d = Math.max(0, Math.min(1, (grid.zb[i] + 9.0) / 5.5));
-          cr[i] = 40 + 215 * d; cg[i] = 80 + 160 * d; cb[i] = 255 - 120 * d;
-        }
-      }
-    }
+    const { cols, rows, chr, cr, cg, cb, mov } = grid;
 
     // Phosphor monochrome conversion when P1 Green or P3 Amber theme is active
     if (currentTheme === 'green' || currentTheme === 'amber') {
@@ -732,21 +679,18 @@
     }
 
     // Bottom-to-top scanline entrance: scramble then lock ("扫描线从下往上，字先乱跳再定住")
-    if (entranceDone && fixedScanParam == null) {
+    if (entranceDone) {
       scanRowCurrent = -20;
       return;
     }
 
-    const progress =
-      fixedScanParam != null
-        ? Math.max(0, Math.min(1, Number(fixedScanParam) || 0))
-        : Math.max(0, Math.min(1, entranceElapsed / ENTRANCE_DURATION));
+    const progress = Math.max(0, Math.min(1, entranceElapsed / ENTRANCE_DURATION));
 
     const totalTravel = rows + 12;
     const scanRow = rows - progress * totalTravel;
     scanRowCurrent = scanRow;
     const scrambleRows = 7.2;
-    const tick = Math.floor((fixedScanParam != null ? progress * 2.6 : entranceElapsed) * 26);
+    const tick = Math.floor(entranceElapsed * 26);
     const scanCol = THEMES[currentTheme].scanColor;
 
     for (let r = 0; r < rows; r++) {
@@ -819,7 +763,7 @@
     ctx.globalCompositeOperation = 'lighter';
 
     // Paint halos only where revealed below the rising scanline
-    const revealY = entranceDone && fixedScanParam == null ? -1e6 : scanRowCurrent * ch;
+    const revealY = entranceDone ? -1e6 : scanRowCurrent * ch;
 
     if (moonHalo && moonHalo.y > revealY && currentTheme === 'holiday') {
       const g = ctx.createRadialGradient(moonHalo.x, moonHalo.y, 0, moonHalo.x, moonHalo.y, moonHalo.r);
@@ -860,7 +804,7 @@
     }
 
     // Rising horizontal scanline glow bar during entrance
-    if ((!entranceDone || fixedScanParam != null) && scanRowCurrent >= -2 && scanRowCurrent <= S.rows + 1) {
+    if (!entranceDone && scanRowCurrent >= -2 && scanRowCurrent <= S.rows + 1) {
       const py = (scanRowCurrent + 0.5) * ch;
       const beamCss = THEMES[currentTheme].beamCss;
       const beamGrad = ctx.createLinearGradient(0, py - ch * 1.4, 0, py + ch * 2.8);
@@ -883,28 +827,15 @@
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) / 1000));
     lastFrameMs = now;
 
-    if (!still && fixedTimeParam == null) {
-      simTime += dt;
-      if (spinning && !dragging) worldYaw += dt * 0.20;
-    } else if (fixedTimeParam != null) {
-      worldYaw = 0.22 + simTime * 0.20;
-    }
+    simTime += dt;
+    if (spinning && !dragging) worldYaw += dt * 0.20;
 
-    if (!entranceDone && fixedScanParam == null) {
+    if (!entranceDone) {
       entranceElapsed += dt;
       if (entranceElapsed >= ENTRANCE_DURATION + 0.45) {
         entranceDone = true;
         updateHud();
       }
-    }
-
-    fpsAcc += dt;
-    fpsFrames++;
-    if (fpsAcc >= 0.5) {
-      fpsValue = Math.round(fpsFrames / fpsAcc);
-      if (hudFps) hudFps.textContent = `${fpsValue} FPS · ${A.cols}×${A.rows}`;
-      fpsAcc = 0;
-      fpsFrames = 0;
     }
 
     const W = A.width;
@@ -1069,5 +1000,4 @@
 
   updateHud();
   requestAnimationFrame(frame);
-  window.__ready = true;
 })();

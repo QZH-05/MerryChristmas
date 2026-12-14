@@ -19,7 +19,7 @@ import {
 } from './lib/paperkit-3d.js';
 import { FixedClock } from './lib/paper-motion.js';
 import { createLife } from './lib/paper-life.js';
-import { getPageMusic } from '../christmas-music.js?v=20261214f';
+import { getPageMusic } from '../christmas-music.js?v=20261214g';
 import {
   GIFT_SPECS,
   buildSnowStage,
@@ -224,19 +224,13 @@ window.addEventListener('resize', handleResize);
 // State, Pop-up Bounce Simulation & User Interaction
 // ---------------------------------------------------------------------------------------------------------------
 
-const params = new URLSearchParams(location.search);
-const isStillMode = params.has('still');
-const inspectEdge = params.get('view') === 'edge';
-const popParam = params.has('pop') ? Math.max(0, Number(params.get('pop')) || 0) : null;
-
 let simTime = 0;
-let peakHingeP = 0;
 let isOpen = true;
-let autoSway = !isStillMode && !inspectEdge && popParam === null;
+let autoSway = true;
 let lightsOn = true;
-let isPaused = isStillMode || popParam !== null;
+let isPaused = false;
 
-let userYawOffset = inspectEdge ? -Math.PI * 0.44 : 0;
+let userYawOffset = 0;
 let dragYawTarget = userYawOffset;
 let swayPhaseTime = 0;
 
@@ -244,21 +238,18 @@ const hudStatus = document.getElementById('hud-status');
 
 function updateHudStatus() {
   if (!hudStatus) return;
-  const maxNow = allHinges.reduce((m, h) => Math.max(m, h.p), 0);
-  if (maxNow > peakHingeP) peakHingeP = maxNow;
   const settledCount = allHinges.filter((h) => !h.pending && h.spring.atRest).length;
   if (!isOpen) {
-    hudStatus.textContent = settledCount === allHinges.length ? 'POP:FOLDED' : `POP:FOLDING · p=${maxNow.toFixed(2)}`;
+    hudStatus.textContent = settledCount === allHinges.length ? '折纸已收起' : '折纸收起中...';
   } else if (settledCount === allHinges.length) {
-    hudStatus.textContent = `POP:SETTLED · peak ${peakHingeP.toFixed(2)}`;
+    hudStatus.textContent = '纸艺展台已就绪';
   } else {
-    hudStatus.textContent = `POP:BOUNCING · max ${maxNow.toFixed(2)} (peak ${peakHingeP.toFixed(2)})`;
+    hudStatus.textContent = '纸艺弹出中...';
   }
 }
 
 function triggerOpen(foldState = true) {
   isOpen = foldState;
-  if (foldState) peakHingeP = 0;
   for (let i = 0; i < allHinges.length; i++) {
     const h = allHinges[i];
     if (foldState) {
@@ -398,11 +389,6 @@ canvas.addEventListener('wheel', (e) => {
 
 // Initialize opening sequence
 restartPopup();
-if (isStillMode) {
-  advanceSeconds(3.6);
-} else if (popParam !== null) {
-  advanceSeconds(popParam);
-}
 
 // Render loop (fixed simulation clock for deterministic FlapSpring)
 const clock = new FixedClock(1 / 120, 24);
@@ -428,22 +414,3 @@ function renderFrame(nowMs) {
   requestAnimationFrame(renderFrame);
 }
 requestAnimationFrame(renderFrame);
-
-// Expose papercraft inspection & headless QA contract
-window.__papercraft = {
-  ready: true,
-  restart: () => { isPaused = false; restartPopup(); },
-  fold: (open = false) => { isPaused = false; triggerOpen(open); },
-  step: (dt = 0.016) => { advanceSeconds(dt); post.render(simTime); },
-  resume: () => { isPaused = false; },
-  pause: () => { isPaused = true; },
-  toggle: () => { isPaused = !isPaused; },
-  setView: (yawOffset = 0) => {
-    dragYawTarget = userYawOffset = yawOffset;
-    autoSway = false;
-    stageRoot.rotation.y = DEFAULT_YAW + userYawOffset;
-    post.render(simTime);
-  },
-  getHinges: () => allHinges.map((h, i) => ({ index: i, p: Number(h.p.toFixed(4)), rx: Number(h.pivot.rotation.x.toFixed(4)) })),
-  getTime: () => simTime,
-};

@@ -50,7 +50,6 @@ class ChristmasMusicController {
     });
     this.started = false;
     this.muted = false;
-    this.stillMode = new URLSearchParams(location.search).has('still');
     this._bindUI();
   }
 
@@ -80,6 +79,7 @@ class ChristmasMusicController {
       this.player.unlock();
       if (!this.started) {
         this.started = true;
+        this._updateButtonUI();
         await this.player.start();
       } else {
         this.player.setMuted(false);
@@ -127,9 +127,8 @@ class ChristmasMusicController {
       this.toggle();
     });
 
-    // Auto-start seamlessly on visitor's very first pointer/keyboard interaction (respects Chrome autoplay policy cleanly)
     const onFirstGesture = (e) => {
-      if (this.stillMode || this.started || this.muted) return;
+      if (this.started || this.muted) return;
       if (e.target && e.target.id === this.buttonId) return;
       if (e.type === 'keydown' && e.key && e.key.toLowerCase() === 'm') return;
       this.enableAndPlay();
@@ -141,10 +140,8 @@ class ChristmasMusicController {
       window.removeEventListener('keydown', onFirstGesture, true);
     };
 
-    if (!this.stillMode) {
-      window.addEventListener('pointerdown', onFirstGesture, true);
-      window.addEventListener('keydown', onFirstGesture, true);
-    }
+    window.addEventListener('pointerdown', onFirstGesture, true);
+    window.addEventListener('keydown', onFirstGesture, true);
 
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
