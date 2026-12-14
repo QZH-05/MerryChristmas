@@ -1,13 +1,13 @@
 # Merry Christmas Interactive Web Scenes
 
-A pure static multi-style Christmas interactive experience built with HTML5 Canvas, Three.js, Blender `.glb`, and local MediaPipe Hand Gesture Recognition (runs 100% in the browser — webcam video never leaves your device).
+A pure static multi-style Christmas interactive experience built with Three.js, Blender `.glb`, HTML5 Canvas, and local MediaPipe Hand Gesture Recognition (runs 100% in the browser — webcam video never leaves your device).
 
 ## Pages
-- `index.html` — Real-time ASCII Art Christmas Tree with scanline intro animation.
+- `index.html` — **Main Landing Page**: Blender-exported 3D `.glb` Christmas Tree + Three.js Bloom + dynamic snow + MediaPipe hand gesture & JSON playback studio (`?panel=open`).
+- `ascii.html` — Real-time ASCII Art Christmas Tree with scanline intro animation.
 - `papercraft.html` — Three.js interactive pop-up book Papercraft diorama.
-- `blender.html` — Blender-exported 3D `.glb` Christmas Tree + Three.js Bloom + dynamic snow + MediaPipe hand gesture & JSON playback studio (`?panel=open`).
 
-## Gesture & Keyboard Controls (`blender.html`)
+## Gesture & Keyboard Controls (`index.html`)
 - `[1]` Open Palm — Explode & shimmer ornaments
 - `[2]` Closed Fist — Gather back to tree
 - `[3]` Victory — Cycle festive color themes

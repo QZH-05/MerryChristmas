@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ASCII Christmas Tree // 圣诞树实时字符渲染</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --hud-bg: rgba(8, 10, 24, 0.62);
+      --hud-border: rgba(155, 220, 255, 0.18);
+      --hud-text: #dce8ff;
+      --hud-muted: rgba(185, 206, 245, 0.72);
+      --hud-accent: #74ffdc;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #04030b;
+      color: var(--hud-text);
+      font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", Menlo, monospace;
+      user-select: none;
+    }
+
+    #ascii-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #ascii-canvas:active {
+      cursor: grabbing;
+    }
+
+    .crt-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      background:
+        repeating-linear-gradient(
+          to bottom,
+          rgba(0, 0, 0, 0) 0px,
+          rgba(0, 0, 0, 0) 2px,
+          rgba(0, 0, 0, 0.24) 3px,
+          rgba(0, 0, 0, 0.24) 4px
+        ),
+        radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.45) 100%);
+    }
+
+    body.crt-lines .crt-overlay {
+      opacity: 1;
+    }
+
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      z-index: 10;
+      padding: 8px 12px;
+      border-radius: 10px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(10px);
+      font-size: 11px;
+      line-height: 1.5;
+      letter-spacing: 0.04em;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hud-title {
+      color: var(--hud-accent);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-meta {
+      color: var(--hud-muted);
+      margin-top: 2px;
+    }
+
+    .hud-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(12px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hud-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid rgba(155, 220, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--hud-text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      white-space: nowrap;
+    }
+
+    .hud-btn:hover {
+      background: rgba(116, 255, 220, 0.14);
+      border-color: rgba(116, 255, 220, 0.45);
+      color: #ffffff;
+    }
+
+    .hud-btn.primary {
+      border-color: rgba(116, 255, 220, 0.36);
+      color: var(--hud-accent);
+    }
+
+    body.hud-hidden .hud-top,
+    body.hud-hidden .hud-dock {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    body.hud-hidden .hud-dock {
+      transform: translateX(-50%) translateY(8px);
+    }
+  </style>
+</head>
+<body class="crt-lines">
+  <canvas id="ascii-canvas" aria-label="ASCII 风格 3D 圣诞树画布"></canvas>
+  <div class="crt-overlay" aria-hidden="true"></div>
+
+  <header class="hud-top">
+    <div class="hud-title">
+      <span>* MERRY CHRISTMAS // ASCII_3D</span>
+      <span id="hud-status">SCAN:RISING</span>
+    </div>
+    <div class="hud-meta">
+      <span id="hud-mode">THEME:极光圣诞</span> ·
+      <span id="hud-fps">60 FPS</span> ·
+      <span>拖拽旋转 / [H] 隐藏UI</span>
+    </div>
+  </header>
+
+  <nav class="hud-dock" aria-label="场景控制栏">
+    <button id="btn-replay" class="hud-btn primary" type="button" title="快捷键 R">↻ 重播入场</button>
+    <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停旋转</button>
+    <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
+    <button id="btn-theme" class="hud-btn" type="button" title="快捷键 T">◈ 极光圣诞</button>
+    <button id="btn-crt" class="hud-btn" type="button" title="快捷键 C">▤ CRT:开</button>
+    <a class="hud-btn" href="./papercraft.html" title="切换至 Papercraft 纸艺立体书版本">❖ 纸艺版</a>
+    <a class="hud-btn" href="./index.html" title="切换至 3D 圣诞树手势互动版">★ 3D 互动版</a>
+  </nav>
+
+  <script src="./ascii-kit.js"></script>
+  <script src="./scene.js"></script>
+</body>
+</html>

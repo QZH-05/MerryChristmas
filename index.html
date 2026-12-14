@@ -1,66 +1,46 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ASCII Christmas Tree // 圣诞树实时字符渲染</title>
-  <link rel="icon" href="data:,">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blender → Three.js · 雪夜森林手势交互圣诞树</title>
   <style>
     :root {
-      --hud-bg: rgba(8, 10, 24, 0.62);
-      --hud-border: rgba(155, 220, 255, 0.18);
-      --hud-text: #dce8ff;
-      --hud-muted: rgba(185, 206, 245, 0.72);
-      --hud-accent: #74ffdc;
+      --hud-bg: rgba(7, 15, 38, 0.78);
+      --hud-border: rgba(164, 206, 255, 0.24);
+      --hud-text: #eef4fc;
+      --hud-muted: #9eb7df;
+      --hud-accent: #ffd972;
+      --hud-cyan: #6be5ff;
+      --hud-danger: #ff6b7a;
     }
 
     * {
       box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
 
-    html,
-    body {
-      margin: 0;
+    html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #04030b;
+      background: #061028;
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
       color: var(--hud-text);
-      font-family: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", Menlo, monospace;
       user-select: none;
     }
 
-    #ascii-canvas {
+    #blender-canvas {
       display: block;
-      width: 100vw;
-      height: 100vh;
+      width: 100%;
+      height: 100%;
       cursor: grab;
       touch-action: none;
     }
 
-    #ascii-canvas:active {
+    #blender-canvas:active {
       cursor: grabbing;
-    }
-
-    .crt-overlay {
-      pointer-events: none;
-      position: fixed;
-      inset: 0;
-      opacity: 0;
-      transition: opacity 0.25s ease;
-      background:
-        repeating-linear-gradient(
-          to bottom,
-          rgba(0, 0, 0, 0) 0px,
-          rgba(0, 0, 0, 0) 2px,
-          rgba(0, 0, 0, 0.24) 3px,
-          rgba(0, 0, 0, 0.24) 4px
-        ),
-        radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 58%, rgba(0, 0, 0, 0.45) 100%);
-    }
-
-    body.crt-lines .crt-overlay {
-      opacity: 1;
     }
 
     .hud-top {
@@ -68,14 +48,14 @@
       top: 14px;
       left: 16px;
       z-index: 10;
-      padding: 8px 12px;
+      padding: 8px 13px;
       border-radius: 10px;
       background: var(--hud-bg);
       border: 1px solid var(--hud-border);
       backdrop-filter: blur(10px);
       font-size: 11px;
       line-height: 1.5;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.03em;
       pointer-events: none;
       transition: opacity 0.25s ease, transform 0.25s ease;
     }
@@ -98,9 +78,9 @@
       left: 50%;
       bottom: 16px;
       transform: translateX(-50%);
-      z-index: 10;
+      z-index: 15;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       justify-content: center;
       gap: 6px;
       padding: 6px 8px;
@@ -111,35 +91,254 @@
       transition: opacity 0.25s ease, transform 0.25s ease;
     }
 
+    @media (max-width: 780px) {
+      .hud-dock {
+        flex-wrap: wrap;
+        max-width: calc(100vw - 24px);
+        border-radius: 16px;
+      }
+    }
+
     .hud-btn {
       appearance: none;
       text-decoration: none;
-      border: 1px solid rgba(155, 220, 255, 0.14);
-      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(164, 206, 255, 0.2);
+      background: rgba(255, 255, 255, 0.05);
       color: var(--hud-text);
       font-family: inherit;
       font-size: 11px;
       font-weight: 600;
-      padding: 5px 11px;
+      padding: 5px 10px;
       border-radius: 999px;
       cursor: pointer;
       transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
       white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
     }
 
     .hud-btn:hover {
-      background: rgba(116, 255, 220, 0.14);
-      border-color: rgba(116, 255, 220, 0.45);
+      background: rgba(255, 217, 114, 0.16);
+      border-color: rgba(255, 217, 114, 0.48);
       color: #ffffff;
     }
 
     .hud-btn.primary {
-      border-color: rgba(116, 255, 220, 0.36);
+      border-color: rgba(255, 217, 114, 0.42);
       color: var(--hud-accent);
     }
 
+    .hud-btn.cyan {
+      border-color: rgba(107, 229, 255, 0.42);
+      color: var(--hud-cyan);
+    }
+
+    /* --- Collapsible MediaPipe Gesture Debug & Recorder Drawer --- */
+    .gesture-drawer {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      bottom: 68px;
+      width: 316px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(6, 13, 34, 0.86);
+      border: 1px solid rgba(145, 198, 255, 0.26);
+      backdrop-filter: blur(16px);
+      overflow-y: auto;
+      transform: translateX(350px);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+
+    .gesture-drawer.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(145, 198, 255, 0.14);
+      padding-bottom: 7px;
+    }
+
+    .drawer-header h2 {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--hud-cyan);
+      letter-spacing: 0.03em;
+    }
+
+    .drawer-close {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(145, 198, 255, 0.2);
+      color: var(--hud-text);
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .drawer-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(145, 198, 255, 0.12);
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--hud-accent);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #gesture-canvas {
+      width: 100%;
+      height: 168px;
+      border-radius: 8px;
+      border: 1px solid rgba(107, 229, 255, 0.25);
+      background: #061028;
+      display: block;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .dbg-btn {
+      flex: 1 1 auto;
+      appearance: none;
+      border: 1px solid rgba(164, 206, 255, 0.2);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--hud-text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+
+    .dbg-btn:hover:not(:disabled) {
+      background: rgba(107, 229, 255, 0.16);
+      border-color: rgba(107, 229, 255, 0.5);
+    }
+
+    .dbg-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .dbg-btn.active {
+      background: rgba(255, 217, 114, 0.2);
+      border-color: rgba(255, 217, 114, 0.65);
+      color: var(--hud-accent);
+    }
+
+    .dbg-btn.recording {
+      background: rgba(255, 107, 122, 0.22);
+      border-color: rgba(255, 107, 122, 0.72);
+      color: #ff9aa5;
+    }
+
+    .cam-notice {
+      font-size: 10px;
+      line-height: 1.4;
+      color: var(--hud-muted);
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 3px 8px;
+      font-size: 10.5px;
+    }
+
+    .stat-k {
+      color: var(--hud-muted);
+    }
+
+    .stat-v {
+      color: #ffffff;
+      font-family: ui-monospace, Consolas, monospace;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 76px 1fr 34px;
+      align-items: center;
+      gap: 6px;
+      font-size: 10.5px;
+      color: var(--hud-muted);
+    }
+
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: #6be5ff;
+      cursor: pointer;
+    }
+
+    .slider-val {
+      font-family: ui-monospace, Consolas, monospace;
+      color: var(--hud-text);
+      text-align: right;
+    }
+
+    .json-preview {
+      max-height: 92px;
+      overflow: auto;
+      padding: 6px;
+      border-radius: 6px;
+      background: rgba(2, 6, 18, 0.75);
+      border: 1px solid rgba(145, 198, 255, 0.14);
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 9.5px;
+      line-height: 1.35;
+      color: #9ed7ff;
+      white-space: pre;
+      user-select: text;
+    }
+
+    .file-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
     body.hud-hidden .hud-top,
-    body.hud-hidden .hud-dock {
+    body.hud-hidden .hud-dock,
+    body.hud-hidden .gesture-drawer {
       opacity: 0;
       pointer-events: none;
       transform: translateY(8px);
@@ -149,34 +348,155 @@
       transform: translateX(-50%) translateY(8px);
     }
   </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./papercraft/vendor/three/three.module.js",
+      "three/addons/": "./papercraft/vendor/three/addons/"
+    }
+  }
+  </script>
 </head>
-<body class="crt-lines">
-  <canvas id="ascii-canvas" aria-label="ASCII 风格 3D 圣诞树画布"></canvas>
-  <div class="crt-overlay" aria-hidden="true"></div>
+<body>
+  <canvas id="blender-canvas" aria-label="Blender 导出 GLB + Three.js 雪夜森林手势交互场景"></canvas>
 
   <header class="hud-top">
     <div class="hud-title">
-      <span>* MERRY CHRISTMAS // ASCII_3D</span>
-      <span id="hud-status">SCAN:RISING</span>
+      <span>★ MERRY CHRISTMAS // BLENDER_GLB_WEB</span>
+      <span id="hud-status">GLB:INIT</span>
     </div>
     <div class="hud-meta">
-      <span id="hud-mode">THEME:极光圣诞</span> ·
-      <span id="hud-fps">60 FPS</span> ·
-      <span>拖拽旋转 / [H] 隐藏UI</span>
+      <span>雪夜森林 · 辉光 · 动态雪花 · [1-9]手势调试 / [G]面板 / [V]录制 / [H]隐藏UI</span>
     </div>
   </header>
 
-  <nav class="hud-dock" aria-label="场景控制栏">
-    <button id="btn-replay" class="hud-btn primary" type="button" title="快捷键 R">↻ 重播入场</button>
-    <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停旋转</button>
+  <aside id="gesture-drawer" class="gesture-drawer" aria-label="MediaPipe 手势调试与 JSON 录制面板">
+    <div class="drawer-header">
+      <h2>✋ MediaPipe 手势调试与录制</h2>
+      <button id="btn-drawer-close" class="drawer-close" type="button" title="关闭面板 (G)">×</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title">
+        <span>手部追踪预览 (21 关键点)</span>
+      </div>
+      <video id="gesture-video" playsinline muted hidden></video>
+      <canvas id="gesture-canvas" width="280" height="168"></canvas>
+      <div class="btn-row">
+        <button id="btn-cam-start" class="dbg-btn" type="button">📷 开启摄像头</button>
+        <button id="btn-cam-stop" class="dbg-btn" type="button" disabled>⏹ 关闭</button>
+      </div>
+      <div id="gesture-cam-notice" class="cam-notice">支持本地 MediaPipe 摄像头（食指画圈绕树加灯带；开启后再次画圈可关闭灯带），也可用 [1-8] 与 JSON 调试。</div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title"><span>实时识别遥测</span></div>
+      <div class="stat-grid">
+        <span class="stat-k">输入源</span><span id="stat-source" class="stat-v">IDLE</span>
+        <span class="stat-k">手势识别</span><span id="stat-gesture" class="stat-v">None</span>
+        <span class="stat-k">置信度</span><span id="stat-confidence" class="stat-v">0%</span>
+        <span class="stat-k">掌心坐标</span><span id="stat-palm" class="stat-v">--</span>
+        <span class="stat-k">拇食捏合</span><span id="stat-pinch" class="stat-v">--</span>
+        <span class="stat-k">灯带绕树</span><span id="stat-strip" class="stat-v">待机 (0%)</span>
+        <span class="stat-k">爱心特效</span><span id="stat-heart" class="stat-v">待机 · 粒子心</span>
+        <span class="stat-k">触发特效</span><span id="stat-fx" class="stat-v">自然微旋</span>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title"><span>手势 / 键盘对应特效调试</span></div>
+      <div class="sim-grid">
+        <button class="dbg-btn" data-sim-gesture="Open_Palm" type="button">[1] 张开 · 绽放</button>
+        <button class="dbg-btn" data-sim-gesture="Closed_Fist" type="button">[2] 握拳 · 聚拢</button>
+        <button class="dbg-btn" data-sim-gesture="Victory" type="button">[3] 比耶 · 换色</button>
+        <button class="dbg-btn" data-sim-gesture="Pointing_Up" type="button">[5] 指天 · 星芒</button>
+        <button class="dbg-btn" data-sim-gesture="Spiral_CW" type="button">[6] 顺时针 加/关灯带</button>
+        <button class="dbg-btn" data-sim-gesture="Clear_Strip" type="button">[8] 清除灯带</button>
+        <button class="dbg-btn" data-sim-gesture="Half_Heart" type="button">[9] 比心 · 生成爱心</button>
+        <button class="dbg-btn" data-sim-gesture="Reset" type="button">[0] 全部复位</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title"><span>生成爱心样式选择（点击实时对比）</span></div>
+      <div class="sim-grid">
+        <button class="dbg-btn active" data-heart-style="particle" type="button">✨ A·星尘粒子心</button>
+        <button class="dbg-btn" data-heart-style="ribbon" type="button">〰 B·霓虹丝带心</button>
+        <button class="dbg-btn" data-heart-style="lanterns" type="button">💖 C·漫天浮心海</button>
+        <button class="dbg-btn" data-heart-style="halo" type="button">💍 D·绕树爱心环</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title"><span>特效参数实时微调</span></div>
+      <label class="slider-row">
+        <span>展开幅度</span>
+        <input id="slider-spread" type="range" min="0" max="1" step="0.02" value="0" />
+        <span id="val-spread" class="slider-val">0.00</span>
+      </label>
+      <label class="slider-row">
+        <span>灯带进度</span>
+        <input id="slider-strip" type="range" min="0" max="1" step="0.02" value="0" />
+        <span id="val-strip" class="slider-val">0%</span>
+      </label>
+      <label class="slider-row">
+        <span>辉光强度</span>
+        <input id="slider-bloom" type="range" min="0" max="1.4" step="0.05" value="0.54" />
+        <span id="val-bloom" class="slider-val">0.54</span>
+      </label>
+      <label class="slider-row">
+        <span>降雪倍率</span>
+        <input id="slider-snow" type="range" min="0.3" max="3.5" step="0.1" value="1.0" />
+        <span id="val-snow" class="slider-val">1.00</span>
+      </label>
+      <label class="slider-row">
+        <span>绕树速度</span>
+        <input id="slider-orbit" type="range" min="0" max="2.5" step="0.05" value="0.55" />
+        <span id="val-orbit" class="slider-val">0.55</span>
+      </label>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title"><span>手势录制与 JSON 导出</span></div>
+      <div class="btn-row">
+        <button id="btn-rec-user-strip" class="dbg-btn" style="border-color:rgba(107,229,255,0.55);background:rgba(56,178,224,0.22);color:#d7f6ff" type="button">🎞 播放灯带 JSON</button>
+        <button id="btn-rec-user-heart" class="dbg-btn" style="border-color:rgba(255,115,175,0.58);background:rgba(255,70,138,0.22);color:#ffdcf0" type="button">💖 播放比心 JSON</button>
+      </div>
+      <div class="btn-row">
+        <button id="btn-rec-toggle" class="dbg-btn" type="button">⏺ 开始录制 (V)</button>
+        <button id="btn-rec-play" class="dbg-btn" type="button" disabled>▶ 回放</button>
+      </div>
+      <div class="btn-row">
+        <button id="btn-rec-export" class="dbg-btn" type="button" disabled>💾 导出 JSON</button>
+        <label class="dbg-btn file-label">
+          📂 导入 JSON
+          <input id="input-json-import" type="file" accept=".json,application/json" hidden />
+        </label>
+        <button id="btn-rec-demo" class="dbg-btn" type="button">✦ 示例序列</button>
+      </div>
+      <div id="rec-status" class="cam-notice">尚未录制</div>
+      <pre id="rec-json-preview" class="json-preview">{ "status": "idle" }</pre>
+    </div>
+  </aside>
+
+  <nav class="hud-dock" aria-label="Blender 3D 场景控制栏">
+    <button id="btn-reset" class="hud-btn primary" type="button" title="快捷键 R">⌖ 重置仰角</button>
+    <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停绕树</button>
+    <button id="btn-bloom" class="hud-btn" type="button" title="快捷键 B">✧ 辉光:开</button>
     <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
-    <button id="btn-theme" class="hud-btn" type="button" title="快捷键 T">◈ 极光圣诞</button>
-    <button id="btn-crt" class="hud-btn" type="button" title="快捷键 C">▤ CRT:开</button>
-    <a class="hud-btn" href="./papercraft.html" title="切换至 Papercraft 纸艺立体书版本">❖ 纸艺版</a>
-    <a class="hud-btn" href="./blender.html" title="切换至 Blender + Three.js 3D 版">★ Blender 版</a>
+    <button id="btn-gesture-panel" class="hud-btn cyan" type="button" title="快捷键 G">✋ 手势调试</button>
+    <a class="hud-btn" href="./ascii.html" title="切换至 ASCII 版本">▤ ASCII 版</a>
+    <a class="hud-btn" href="./papercraft.html" title="切换至 Papercraft 纸艺版">❖ 纸艺版</a>
   </nav>
 
-  <script src="./ascii-kit.js"></script>
-  <script src="./scene.js"></script>
+  <script>
+    window.addEventListener('keydown', (e) => {
+      if ((e.key === 'h' || e.key === 'H') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+        document.body.classList.toggle('hud-hidden');
+      }
+    });
+  </script>
+  <script type="module" src="./blender/gesture.js?v=20261214d"></script>
 </body>
 </html>
