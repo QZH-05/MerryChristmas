@@ -15,4 +15,4 @@ A pure static multi-style Christmas interactive experience built with Three.js, 
 - `[6]` CW Circle Hand Gesture — Wrap golden spiral light strip top-to-bottom (repeat to retract)
 - `[8]` Clear Spiral Strip
 - `[9]` Half-Heart C-Pose Hand Gesture — Toggle floating 3D crystal hearts around the tree (repeat gesture or press `[9]` to dismiss)
-- `[0]` Reset Scene | `[G]` Gesture Panel | `[V]` Record JSON | `[H]` Toggle HUD
+- `[R]` Replay Entrance Animation | `[M]` Toggle Background Music | `[0]` Reset Scene | `[G]` Gesture Panel | `[V]` Record JSON | `[H]` Toggle HUD

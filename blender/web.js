@@ -14,19 +14,23 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { getPageMusic } from '../christmas-music.js?v=20261214f';
 
 const MODEL_PATH = './blender/christmas_tree.glb';
 
 const params = new URLSearchParams(location.search);
 const isStillMode = params.has('still');
 const angleParam = params.get('angle');
+const introParam = params.has('intro') ? THREE.MathUtils.clamp(Number(params.get('intro')) || 0, 0, 1) : null;
 
 const canvas = document.getElementById('blender-canvas');
 const hudStatus = document.getElementById('hud-status');
+const btnReplay = document.getElementById('btn-replay');
 const btnSpin = document.getElementById('btn-spin');
 const btnBloom = document.getElementById('btn-bloom');
 const btnLights = document.getElementById('btn-lights');
 const btnReset = document.getElementById('btn-reset');
+const pageMusic = getPageMusic();
 
 // --- Renderer ---
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -718,6 +722,111 @@ let giftTransforms = [];
 let explodableParts = [];
 let loadedRoot = null;
 
+// --- 3D Choreography Entrance Animation State (~2.85s Spiral Rise, Lights Ignition & Hero Glide) ---
+const INTRO_CAM_START = new THREE.Vector3(2.45, 2.25, 9.2);
+const INTRO_TARGET_START = new THREE.Vector3(0.0, 1.38, 0.0);
+const introItems = [];
+const introState = {
+  active: !isStillMode && introParam === null && angleParam !== 'side',
+  elapsed: 0,
+  duration: 2.85,
+  progress: isStillMode || angleParam === 'side' ? 1 : (introParam ?? 0),
+  lightIntensityMul: isStillMode || angleParam === 'side' ? 1 : 0,
+  starBurstFired: false,
+  cameraYielded: false,
+};
+
+controls.addEventListener('start', () => {
+  introState.cameraYielded = true;
+});
+
+function easeOutCubic(u) {
+  const c = THREE.MathUtils.clamp(u, 0, 1);
+  return 1 - Math.pow(1 - c, 3);
+}
+
+function easeOutBack(u, s = 1.65) {
+  const c = THREE.MathUtils.clamp(u, 0, 1);
+  return 1 + (s + 1) * Math.pow(c - 1, 3) + s * Math.pow(c - 1, 2);
+}
+
+function applyIntroAtProgress(p01) {
+  const p = THREE.MathUtils.clamp(p01, 0, 1);
+  const tSec = p * introState.duration;
+
+  for (const item of introItems) {
+    const u = THREE.MathUtils.clamp((tSec - item.delay) / item.dur, 0, 1);
+    const { obj, kind, basePos, baseRotY, baseScale } = item;
+
+    if (kind === 'treeBase' || kind === 'treeCanopy') {
+      const s = Math.max(0.01, easeOutBack(u, 1.3));
+      const xz = 0.22 + 0.78 * s;
+      const y = 0.03 + 0.97 * s;
+      const spin = Math.pow(1 - easeOutCubic(u), 2) * (kind === 'treeCanopy' ? 2.6 : 1.8);
+      obj.scale.set(baseScale.x * xz, baseScale.y * y, baseScale.z * xz);
+      obj.rotation.y = baseRotY + spin;
+    } else if (kind === 'ornaments') {
+      const s = u <= 0 ? 0.001 : Math.max(0.001, easeOutBack(u, 1.75));
+      obj.scale.set(baseScale.x * s, baseScale.y * s, baseScale.z * s);
+      obj.rotation.y = baseRotY + Math.pow(1 - easeOutCubic(u), 2) * 1.4;
+    } else if (kind === 'gift' || kind === 'snowman') {
+      if (u <= 0) {
+        obj.scale.setScalar(0.001);
+      } else {
+        const pop = Math.max(0.001, easeOutBack(u, 2.05));
+        const xz = 0.72 + 0.28 * pop;
+        obj.scale.set(baseScale.x * xz, baseScale.y * pop, baseScale.z * xz);
+      }
+    } else if (kind === 'star') {
+      if (u <= 0) {
+        obj.scale.setScalar(0.001);
+        obj.position.y = basePos.y + 1.35;
+      } else {
+        const ePos = easeOutBack(u, 1.35);
+        const eRot = easeOutCubic(u);
+        obj.position.y = THREE.MathUtils.lerp(basePos.y + 1.35, basePos.y, ePos);
+        const s = 0.08 + 0.92 * ePos;
+        obj.scale.set(baseScale.x * s, baseScale.y * s, baseScale.z * s);
+        obj.rotation.y = baseRotY + (1 - eRot) * Math.PI * 2.5;
+        if (u >= 0.90 && !introState.starBurstFired) {
+          introState.starBurstFired = true;
+          spawnWishBurst(135, AURA_THEMES[fxState.themeIndex].star);
+          pageMusic?.chime([72, 76, 79, 84, 88]);
+        }
+      }
+    }
+  }
+
+  // Smooth bottom-to-top lighting ignition during entrance
+  const lightU = THREE.MathUtils.clamp((tSec - 0.55) / 1.75, 0, 1);
+  introState.lightIntensityMul = easeOutCubic(lightU);
+
+  // Cinematic glide from wide twilight view into low-angle hero orbit
+  if (introState.active && !introState.cameraYielded) {
+    const camU = easeOutCubic(p);
+    camera.position.lerpVectors(INTRO_CAM_START, DEFAULT_CAM_POS, camU);
+    controls.target.lerpVectors(INTRO_TARGET_START, DEFAULT_TARGET, camU);
+  }
+}
+
+function replayIntro() {
+  if (!loadedRoot) return;
+  fxState.targetSpread = 0;
+  fxState.spread = 0;
+  fxState.spreadVel = 0;
+  fxState.targetStarFocus = 0;
+  introState.active = true;
+  introState.elapsed = 0;
+  introState.progress = 0;
+  introState.starBurstFired = false;
+  introState.cameraYielded = false;
+  controls.autoRotate = false;
+  applyIntroAtProgress(0);
+  controls.update();
+  updateButtons();
+  pageMusic?.chime([67, 72, 76, 79]);
+}
+
 if (hudStatus) hudStatus.textContent = 'GLB:LOADING';
 
 new GLTFLoader().load(
@@ -725,6 +834,31 @@ new GLTFLoader().load(
   (gltf) => {
     const model = gltf.scene;
     loadedRoot = model;
+
+    // Pass 1: find ground anchor centers for Gift groups, Snowman, and TreeStar so each scales cleanly in place
+    const tmpBox = new THREE.Box3();
+    const giftAnchors = new Map();
+    let snowmanAnchor = null;
+    model.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry) return;
+      obj.geometry.computeBoundingBox();
+      const bb = obj.geometry.boundingBox;
+      if (!bb) return;
+      const gMatch = /^Gift_([^_]+)_Box/.exec(obj.name);
+      if (gMatch) {
+        const c = new THREE.Vector3();
+        bb.getCenter(c);
+        giftAnchors.set(gMatch[1], new THREE.Vector3(c.x, bb.min.y, c.z));
+      } else if (obj.name === 'SnowmanBody') {
+        const c = new THREE.Vector3();
+        bb.getCenter(c);
+        snowmanAnchor = new THREE.Vector3(c.x, bb.min.y, c.z);
+      }
+    });
+
+    const giftOrder = ['crimson', 'gold', 'pink'];
+
+    // Pass 2: setup materials, pivots, explodable islands & entrance metadata
     model.traverse((obj) => {
       if (!obj.isMesh) return;
       obj.castShadow = true;
@@ -749,16 +883,60 @@ new GLTFLoader().load(
       } else if (obj.name.includes('TreeBoughs') || obj.name.includes('TreeSnowFrost')) {
         explodableParts.push(registerRadialBreatheMesh(obj, 0.42));
       } else if (obj.name.includes('TreeStar')) {
+        obj.geometry.computeBoundingBox();
+        const sc = new THREE.Vector3();
+        obj.geometry.boundingBox.getCenter(sc);
+        obj.geometry.translate(-sc.x, -sc.y, -sc.z);
+        obj.position.add(sc);
         starGroup = obj;
         obj.userData.basePos = obj.position.clone();
-      } else if (obj.name.includes('Gift_')) {
+      } else if (obj.name.startsWith('Gift_')) {
+        const gMatch = /^Gift_([^_]+)_/.exec(obj.name);
+        const anchor = gMatch ? giftAnchors.get(gMatch[1]) : null;
+        if (anchor) {
+          obj.geometry.translate(-anchor.x, -anchor.y, -anchor.z);
+          obj.position.add(anchor);
+        }
         obj.userData.basePos = obj.position.clone();
         giftTransforms.push(obj);
+      } else if (obj.name.startsWith('Snowman') && snowmanAnchor) {
+        obj.geometry.translate(-snowmanAnchor.x, -snowmanAnchor.y, -snowmanAnchor.z);
+        obj.position.add(snowmanAnchor);
+      }
+
+      // Classify object into entrance animation choreography (keep SnowMound static)
+      if (obj.name === 'TreeTrunk' || obj.name === 'TreeCore') {
+        introItems.push({ obj, kind: 'treeBase', delay: 0.0, dur: 1.05, basePos: obj.position.clone(), baseRotY: obj.rotation.y, baseScale: obj.scale.clone() });
+      } else if (obj.name === 'TreeBoughs' || obj.name === 'TreeSnowFrost') {
+        introItems.push({ obj, kind: 'treeCanopy', delay: 0.12, dur: 1.45, basePos: obj.position.clone(), baseRotY: obj.rotation.y, baseScale: obj.scale.clone() });
+      } else if (obj.name.includes('FairyBulb') || obj.name.includes('Bauble') || obj.name.includes('Garland')) {
+        introItems.push({ obj, kind: 'ornaments', delay: 0.55, dur: 1.25, basePos: obj.position.clone(), baseRotY: obj.rotation.y, baseScale: obj.scale.clone() });
+      } else if (obj.name.startsWith('Gift_')) {
+        const gMatch = /^Gift_([^_]+)_/.exec(obj.name);
+        const gi = gMatch ? Math.max(0, giftOrder.indexOf(gMatch[1])) : 0;
+        introItems.push({ obj, kind: 'gift', delay: 1.05 + gi * 0.14, dur: 0.90, basePos: obj.position.clone(), baseRotY: obj.rotation.y, baseScale: obj.scale.clone() });
+      } else if (obj.name.startsWith('Snowman')) {
+        introItems.push({ obj, kind: 'snowman', delay: 1.18, dur: 1.0, basePos: obj.position.clone(), baseRotY: obj.rotation.y, baseScale: obj.scale.clone() });
+      } else if (obj.name.includes('TreeStar')) {
+        introItems.push({ obj, kind: 'star', delay: 1.65, dur: 0.92, basePos: obj.position.clone(), baseRotY: obj.rotation.y, baseScale: obj.scale.clone() });
       }
     });
 
     scene.add(model);
-    if (hudStatus) hudStatus.textContent = 'GLB:READY · BLOOM';
+    if (introState.active) {
+      controls.autoRotate = false;
+      applyIntroAtProgress(0);
+      controls.update();
+      if (hudStatus) hudStatus.textContent = 'INTRO:0%';
+    } else if (introParam !== null) {
+      introState.starBurstFired = introParam >= 0.85;
+      applyIntroAtProgress(introParam);
+      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
+    } else {
+      introState.lightIntensityMul = 1;
+      if (hudStatus) hudStatus.textContent = 'GLB:READY · BLOOM';
+    }
+    updateButtons();
     window.__blenderWeb = {
       ready: true,
       model: MODEL_PATH,
@@ -776,8 +954,11 @@ new GLTFLoader().load(
         targetStripProgress: Number(fxState.targetStripProgress.toFixed(3)),
         heartActive: fxState.heartActive,
         heartProgress: Number(fxState.heartProgress.toFixed(3)),
+        introActive: introState.active,
+        introProgress: Number(introState.progress.toFixed(3)),
         activeEffectLabel: fxState.activeEffectLabel,
       }),
+      replayIntro: () => replayIntro(),
       setAngle: (x, y, z) => {
         controls.autoRotate = false;
         camera.position.set(x, y, z);
@@ -848,6 +1029,7 @@ function resetCamera() {
   updateButtons();
 }
 
+btnReplay?.addEventListener('click', replayIntro);
 btnSpin?.addEventListener('click', () => {
   controls.autoRotate = !controls.autoRotate;
   updateButtons();
@@ -970,7 +1152,10 @@ export const sceneFxApi = {
       fxState.targetHeartProgress = fxState.heartActive ? 1.0 : 0.0;
       if (fxState.heartActive) {
         fxState.activeEffectLabel = '比心手势 · 漫天浮心海';
-        if (isEdgeTrigger) spawnWishBurst(95, '#ff6aa8');
+        if (isEdgeTrigger) {
+          spawnWishBurst(95, '#ff6aa8');
+          pageMusic?.chime([72, 76, 79, 84]);
+        }
       } else {
         fxState.activeEffectLabel = '比心手势 · 爱心已收起';
       }
@@ -980,7 +1165,7 @@ export const sceneFxApi = {
       fxState.targetStarFocus = 0.0;
       fxState.handYawVel = 0;
       applyTheme(0);
-      resetCamera();
+      if (!introState.active) resetCamera();
     } else if (gesture === 'Reset') {
       fxState.targetSpread = 0.0;
       fxState.targetSnowMul = 1.0;
@@ -1008,6 +1193,22 @@ let elapsed = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
   if (!isStillMode) elapsed += dt;
+
+  // 0. 3D Choreography Entrance Animation
+  if (introState.active && loadedRoot && !isStillMode) {
+    introState.elapsed += dt;
+    introState.progress = Math.min(1, introState.elapsed / introState.duration);
+    applyIntroAtProgress(introState.progress);
+    if (introState.progress >= 1) {
+      introState.active = false;
+      introState.lightIntensityMul = 1;
+      controls.autoRotate = angleParam !== 'side';
+      updateButtons();
+      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
+    } else if (hudStatus) {
+      hudStatus.textContent = `INTRO:${Math.round(introState.progress * 100)}%`;
+    }
+  }
 
   // 1. Damped Spring for Tree Explode / Assemble
   const k = 18.0;
@@ -1100,15 +1301,17 @@ renderer.setAnimationLoop(() => {
     }
   }
 
-  // 3. Fairy-Light Twinkle + Sky Star Shimmer
-  if (fxState.lightsOn && !isStillMode) {
-    const twinkle = 3.8 + 0.85 * Math.sin(elapsed * 2.4) + fxState.spread * 1.1;
+  // 3. Fairy-Light Twinkle + Sky Star Shimmer (respects smooth entrance ignition!)
+  if (fxState.lightsOn && (!isStillMode || introParam !== null)) {
+    const lMul = introState.active || introParam !== null ? introState.lightIntensityMul : 1.0;
+    const twinkle = (3.8 + 0.85 * Math.sin(elapsed * 2.4) + fxState.spread * 1.1) * lMul;
     for (const m of bulbMaterials) m.emissiveIntensity = twinkle;
-    stripTubeMat.emissiveIntensity = 3.9 + 0.65 * Math.sin(elapsed * 3.0);
-    stripLedMat.emissiveIntensity = 4.9 + 1.15 * Math.cos(elapsed * 3.4);
-    for (const m of starMaterials) m.emissiveIntensity = 3.4 + fxState.starFocus * 1.8 + 0.4 * Math.sin(elapsed * 3.1);
-    treeWarmMid.intensity = 2.4 + 0.45 * Math.sin(elapsed * 2.4) + fxState.spread * 1.4;
-    starGlowLight.intensity = 1.8 + 0.35 * Math.cos(elapsed * 1.9) + fxState.starFocus * 1.5;
+    stripTubeMat.emissiveIntensity = (3.9 + 0.65 * Math.sin(elapsed * 3.0)) * lMul;
+    stripLedMat.emissiveIntensity = (4.9 + 1.15 * Math.cos(elapsed * 3.4)) * lMul;
+    for (const m of starMaterials) m.emissiveIntensity = (3.4 + fxState.starFocus * 1.8 + 0.4 * Math.sin(elapsed * 3.1)) * lMul;
+    treeWarmMid.intensity = (2.4 + 0.45 * Math.sin(elapsed * 2.4) + fxState.spread * 1.4) * lMul;
+    treeWarmLow.intensity = 1.5 * lMul;
+    starGlowLight.intensity = (1.8 + 0.35 * Math.cos(elapsed * 1.9) + fxState.starFocus * 1.5) * lMul;
   }
   if (starPointsMat && !isStillMode) {
     starPointsMat.opacity = 0.62 + 0.24 * Math.sin(elapsed * 1.7);

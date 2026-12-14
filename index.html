@@ -134,6 +134,12 @@
       color: var(--hud-cyan);
     }
 
+    .hud-btn.active-music {
+      border-color: rgba(255, 138, 190, 0.56);
+      background: rgba(255, 108, 174, 0.16);
+      color: #ffe2f2;
+    }
+
     /* --- Collapsible MediaPipe Gesture Debug & Recorder Drawer --- */
     .gesture-drawer {
       position: fixed;
@@ -358,7 +364,7 @@
   }
   </script>
 </head>
-<body>
+<body data-music-variant="blender">
   <canvas id="blender-canvas" aria-label="Blender 导出 GLB + Three.js 雪夜森林手势交互场景"></canvas>
 
   <header class="hud-top">
@@ -471,10 +477,12 @@
   </aside>
 
   <nav class="hud-dock" aria-label="Blender 3D 场景控制栏">
-    <button id="btn-reset" class="hud-btn primary" type="button" title="快捷键 R">⌖ 重置仰角</button>
+    <button id="btn-replay" class="hud-btn primary" type="button" title="快捷键 R">↻ 重播入场</button>
+    <button id="btn-reset" class="hud-btn" type="button" title="重置视角">⌖ 重置仰角</button>
     <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停绕树</button>
     <button id="btn-bloom" class="hud-btn" type="button" title="快捷键 B">✧ 辉光:开</button>
     <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
+    <button id="btn-music" class="hud-btn" type="button" title="快捷键 M">♫ 音乐:待播放</button>
     <button id="btn-gesture-panel" class="hud-btn cyan" type="button" title="快捷键 G">✋ 手势调试</button>
     <a class="hud-btn" href="./ascii.html" title="切换至 ASCII 版本">▤ ASCII 版</a>
     <a class="hud-btn" href="./papercraft.html" title="切换至 Papercraft 纸艺版">❖ 纸艺版</a>
@@ -487,6 +495,6 @@
       }
     });
   </script>
-  <script type="module" src="./blender/gesture.js?v=20261214e"></script>
+  <script type="module" src="./blender/gesture.js?v=20261214f"></script>
 </body>
 </html>

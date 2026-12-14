@@ -138,6 +138,12 @@
       color: var(--hud-accent);
     }
 
+    .hud-btn.active-music {
+      border-color: rgba(255, 138, 190, 0.56);
+      background: rgba(255, 108, 174, 0.16);
+      color: #ffe2f2;
+    }
+
     body.hud-hidden .hud-top,
     body.hud-hidden .hud-dock {
       opacity: 0;
@@ -150,7 +156,7 @@
     }
   </style>
 </head>
-<body class="crt-lines">
+<body class="crt-lines" data-music-variant="ascii">
   <canvas id="ascii-canvas" aria-label="ASCII 风格 3D 圣诞树画布"></canvas>
   <div class="crt-overlay" aria-hidden="true"></div>
 
@@ -172,11 +178,13 @@
     <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
     <button id="btn-theme" class="hud-btn" type="button" title="快捷键 T">◈ 极光圣诞</button>
     <button id="btn-crt" class="hud-btn" type="button" title="快捷键 C">▤ CRT:开</button>
+    <button id="btn-music" class="hud-btn" type="button" title="快捷键 M">♫ 音乐:待播放</button>
     <a class="hud-btn" href="./papercraft.html" title="切换至 Papercraft 纸艺立体书版本">❖ 纸艺版</a>
     <a class="hud-btn" href="./index.html" title="切换至 3D 圣诞树手势互动版">★ 3D 互动版</a>
   </nav>
 
+  <script type="module" src="./christmas-music.js?v=20261214f"></script>
   <script src="./ascii-kit.js"></script>
-  <script src="./scene.js"></script>
+  <script src="./scene.js?v=20261214f"></script>
 </body>
 </html>

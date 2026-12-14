@@ -126,6 +126,12 @@
       color: var(--hud-accent);
     }
 
+    .hud-btn.active-music {
+      border-color: rgba(255, 138, 190, 0.56);
+      background: rgba(255, 108, 174, 0.16);
+      color: #ffe2f2;
+    }
+
     body.hud-hidden .hud-top,
     body.hud-hidden .hud-dock {
       opacity: 0;
@@ -146,7 +152,7 @@
   }
   </script>
 </head>
-<body>
+<body data-music-variant="papercraft">
   <canvas id="papercraft-canvas" aria-label="纸艺立体书 3D 圣诞场景画布"></canvas>
 
   <header class="hud-top">
@@ -165,6 +171,7 @@
     <button id="btn-fold" class="hud-btn" type="button" title="快捷键 F">⇕ 收起折纸</button>
     <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停展台</button>
     <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
+    <button id="btn-music" class="hud-btn" type="button" title="快捷键 M">♫ 音乐:待播放</button>
     <a class="hud-btn" href="./ascii.html" title="切换回 ASCII 风格版本">▤ ASCII 版</a>
     <a class="hud-btn" href="./index.html" title="切换至 3D 圣诞树手势互动版">★ 3D 互动版</a>
   </nav>
@@ -176,6 +183,6 @@
       }
     });
   </script>
-  <script type="module" src="./papercraft/scene.js"></script>
+  <script type="module" src="./papercraft/scene.js?v=20261214f"></script>
 </body>
 </html>

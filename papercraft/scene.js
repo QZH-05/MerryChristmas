@@ -19,6 +19,7 @@ import {
 } from './lib/paperkit-3d.js';
 import { FixedClock } from './lib/paper-motion.js';
 import { createLife } from './lib/paper-life.js';
+import { getPageMusic } from '../christmas-music.js?v=20261214f';
 import {
   GIFT_SPECS,
   buildSnowStage,
@@ -271,11 +272,14 @@ function triggerOpen(foldState = true) {
   updateButtonsUI();
 }
 
+const pageMusic = getPageMusic();
+
 function restartPopup() {
   simTime = 0;
   swayPhaseTime = 0;
   life.reset(camTarget);
   triggerOpen(true);
+  pageMusic?.chime([67, 72, 76, 79]);
 }
 
 function stepSim(dt) {

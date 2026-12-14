@@ -476,6 +476,7 @@
     entranceDone = false;
     A.clearTrails();
     updateHud();
+    window.__christmasMusic?.chime([72, 76, 79, 84]);
   }
 
   function applyTheme(themeKey) {

@@ -4,7 +4,7 @@
 // ===============================================================================================================
 
 import { FilesetResolver, GestureRecognizer } from './vendor/mediapipe/vision_bundle.js';
-import { sceneFxApi } from './web.js?v=20261214e';
+import { sceneFxApi } from './web.js?v=20261214f';
 
 const WASM_BASE = './blender/vendor/mediapipe/wasm';
 const MODEL_PATH = './blender/vendor/mediapipe/gesture_recognizer.task';
@@ -997,7 +997,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'l' || e.key === 'L') {
     document.getElementById('btn-lights')?.click();
   } else if (e.key === 'r' || e.key === 'R') {
-    document.getElementById('btn-reset')?.click();
+    (document.getElementById('btn-replay') || document.getElementById('btn-reset'))?.click();
   }
 });
 
