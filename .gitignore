@@ -1,0 +1,10 @@
+# Dev / training skills & raw intermediate assets (keep runtime assets only)
+.agents/
+blender/renders/
+blender/ref/
+blender/scene.blend
+blender/lib/__pycache__/
+json手势存放文件/
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Papercraft 立体书圣诞夜 · Winter Diorama</title>
+  <style>
+    :root {
+      --hud-bg: rgba(9, 17, 42, 0.72);
+      --hud-border: rgba(186, 214, 255, 0.24);
+      --hud-text: #eef4fc;
+      --hud-muted: #9eb6dc;
+      --hud-accent: #ffe688;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #09132c;
+      font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      color: var(--hud-text);
+      user-select: none;
+    }
+
+    #papercraft-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #papercraft-canvas:active {
+      cursor: grabbing;
+    }
+
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 16px;
+      z-index: 10;
+      padding: 8px 13px;
+      border-radius: 10px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(10px);
+      font-size: 11px;
+      line-height: 1.5;
+      letter-spacing: 0.03em;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    .hud-title {
+      color: var(--hud-accent);
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .hud-meta {
+      color: var(--hud-muted);
+      margin-top: 2px;
+    }
+
+    .hud-dock {
+      position: fixed;
+      left: 50%;
+      bottom: 16px;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      flex-wrap: nowrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 999px;
+      background: var(--hud-bg);
+      border: 1px solid var(--hud-border);
+      backdrop-filter: blur(12px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    @media (max-width: 540px) {
+      .hud-dock {
+        flex-wrap: wrap;
+        max-width: calc(100vw - 24px);
+        border-radius: 16px;
+      }
+    }
+
+    .hud-btn {
+      appearance: none;
+      text-decoration: none;
+      border: 1px solid rgba(186, 214, 255, 0.18);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--hud-text);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 230, 136, 0.16);
+      border-color: rgba(255, 230, 136, 0.48);
+      color: #ffffff;
+    }
+
+    .hud-btn.primary {
+      border-color: rgba(255, 230, 136, 0.42);
+      color: var(--hud-accent);
+    }
+
+    body.hud-hidden .hud-top,
+    body.hud-hidden .hud-dock {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(8px);
+    }
+
+    body.hud-hidden .hud-dock {
+      transform: translateX(-50%) translateY(8px);
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./papercraft/vendor/three/three.module.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="papercraft-canvas" aria-label="纸艺立体书 3D 圣诞场景画布"></canvas>
+
+  <header class="hud-top">
+    <div class="hud-title">
+      <span>❖ MERRY CHRISTMAS // PAPERCRAFT_POPUP</span>
+      <span id="hud-status">POP:INIT</span>
+    </div>
+    <div class="hud-meta">
+      <span>8瓣插片树 · 折纸礼盒 · 纸山纸月</span> ·
+      <span>拖拽旋转 / 滚轮缩放 / [H] 隐藏UI</span>
+    </div>
+  </header>
+
+  <nav class="hud-dock" aria-label="纸艺场景控制栏">
+    <button id="btn-replay" class="hud-btn primary" type="button" title="快捷键 R">↻ 重播弹起</button>
+    <button id="btn-fold" class="hud-btn" type="button" title="快捷键 F">⇕ 收起折纸</button>
+    <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停展台</button>
+    <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
+    <a class="hud-btn" href="./index.html" title="切换回 ASCII 风格版本">▤ ASCII 版</a>
+    <a class="hud-btn" href="./blender.html" title="切换至 Blender + Three.js 3D 版">★ Blender 版</a>
+  </nav>
+
+  <script>
+    window.addEventListener('keydown', (e) => {
+      if ((e.key === 'h' || e.key === 'H') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+        document.body.classList.toggle('hud-hidden');
+      }
+    });
+  </script>
+  <script type="module" src="./papercraft/scene.js"></script>
+</body>
+</html>
