@@ -470,14 +470,6 @@ const AURA_THEMES = [
   { name: '梦幻紫晶', bulb: '#d178ff', star: '#ffe688', point: '#cc75ff', sky: '#0e0826', fog: '#140d33' },
 ];
 
-// --- Heart FX Style Catalog (Multiple Online-Inspired 3D Variants for User Selection) ---
-const HEART_STYLES = [
-  { id: 'particle', name: '方案A · 星尘粒子心', short: '粒子心' },
-  { id: 'ribbon',   name: '方案B · 霓虹丝带心', short: '丝带心' },
-  { id: 'lanterns', name: '方案C · 漫天浮心海', short: '浮心海' },
-  { id: 'halo',     name: '方案D · 绕树爱心环', short: '爱心环' },
-];
-
 // --- Scene & Gesture FX State ---
 const fxState = {
   targetSpread: 0,
@@ -501,7 +493,6 @@ const fxState = {
   heartActive: false,
   heartProgress: 0,
   targetHeartProgress: 0,
-  heartStyle: 'particle',
 };
 
 // --- 3D Top-to-Bottom Spiral Light Strip Envelope (Matches Blender TREE_TIERS) ---
@@ -632,7 +623,7 @@ function syncSpiralStripVisuals(elapsed = 0) {
 }
 
 // =============================================================================
-// Multi-Style 3D Heart Effects (Triggered by C-Heart Gesture / hand_heart.json / [9])
+// Floating 3D Crystal Heart Lanterns (Triggered by C-Heart Gesture / hand_heart.json / [9])
 // =============================================================================
 function evalHeartXY(t) {
   const s = Math.sin(t);
@@ -662,166 +653,13 @@ function createBeveledHeartGeometry() {
   return geo;
 }
 
-const heartRootGroup = new THREE.Group();
-heartRootGroup.visible = false;
-scene.add(heartRootGroup);
-
-// Shared centerpiece stage that glides cleanly in front of tree facing camera
-const heartStageGroup = new THREE.Group();
-heartRootGroup.add(heartStageGroup);
-
-// --- Style A: Hologram Particle Heart (2,400 crisp outline + volumetric bokeh points) ---
-const heartParticleGroup = new THREE.Group();
-heartStageGroup.add(heartParticleGroup);
-const HP_COUNT = 2400;
-const hpTarget = new Float32Array(HP_COUNT * 3);
-const hpScatter = new Float32Array(HP_COUNT * 3);
-const hpCurr = new Float32Array(HP_COUNT * 3);
-const hpColor = new Float32Array(HP_COUNT * 3);
-const hpPhase = new Float32Array(HP_COUNT);
-const hpRnd = createRng(20261214);
-const cRose = new THREE.Color('#ff1868');
-const cPink = new THREE.Color('#ff7eb8');
-const cGold = new THREE.Color('#ffd67a');
-const tmpCol = new THREE.Color();
-
-for (let i = 0; i < HP_COUNT; i++) {
-  const t = hpRnd() * Math.PI * 2;
-  const [hx, hy] = evalHeartXY(t);
-  const isHaloDust = i >= HP_COUNT - 220;
-  const isOutline = !isHaloDust && i < 1050;
-  if (isHaloDust) {
-    const ang = hpRnd() * Math.PI * 2;
-    const rad = 0.78 + hpRnd() * 0.28;
-    hpTarget[i * 3] = Math.cos(ang) * rad;
-    hpTarget[i * 3 + 1] = Math.sin(ang) * rad * 0.85;
-    hpTarget[i * 3 + 2] = (hpRnd() - 0.5) * 0.34;
-    tmpCol.copy(cGold).lerp(cPink, 0.45);
-  } else if (isOutline) {
-    const shell = 0.94 + (hpRnd() - 0.5) * 0.08;
-    hpTarget[i * 3] = hx * 0.68 * shell;
-    hpTarget[i * 3 + 1] = hy * 0.68 * shell;
-    hpTarget[i * 3 + 2] = (hpRnd() - 0.5) * 0.14;
-    tmpCol.copy(cRose).lerp(cPink, hpRnd() * 0.35);
-  } else {
-    const shell = 0.22 + 0.72 * Math.pow(hpRnd(), 0.45);
-    const zMax = 0.24 * Math.sqrt(Math.max(0.02, 1.0 - shell * 0.72)) + 0.04;
-    hpTarget[i * 3] = hx * 0.68 * shell;
-    hpTarget[i * 3 + 1] = hy * 0.68 * shell;
-    hpTarget[i * 3 + 2] = (hpRnd() * 2 - 1) * zMax;
-    tmpCol.copy(cPink).lerp(cRose, 0.5 + hpRnd() * 0.5);
-    if (hpRnd() > 0.90) tmpCol.lerp(cGold, 0.5);
-  }
-  const sAng = hpRnd() * Math.PI * 2;
-  const sRad = 1.05 + hpRnd() * 1.15;
-  hpScatter[i * 3] = Math.cos(sAng) * sRad;
-  hpScatter[i * 3 + 1] = (hpRnd() - 0.5) * 1.65;
-  hpScatter[i * 3 + 2] = Math.sin(sAng) * sRad * 0.65;
-  hpCurr[i * 3] = hpScatter[i * 3];
-  hpCurr[i * 3 + 1] = hpScatter[i * 3 + 1];
-  hpCurr[i * 3 + 2] = hpScatter[i * 3 + 2];
-
-  hpColor[i * 3] = tmpCol.r;
-  hpColor[i * 3 + 1] = tmpCol.g;
-  hpColor[i * 3 + 2] = tmpCol.b;
-  hpPhase[i] = hpRnd() * Math.PI * 2;
-}
-
-const hpGeo = new THREE.BufferGeometry();
-hpGeo.setAttribute('position', new THREE.BufferAttribute(hpCurr, 3));
-hpGeo.setAttribute('color', new THREE.BufferAttribute(hpColor, 3));
-const hpMat = new THREE.PointsMaterial({
-  size: 0.15,
-  map: flakeTex,
-  vertexColors: true,
-  transparent: true,
-  opacity: 0,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-});
-const hpPoints = new THREE.Points(hpGeo, hpMat);
-hpPoints.frustumCulled = false;
-heartParticleGroup.add(hpPoints);
-
-const heartStageLight = new THREE.PointLight('#ff6aa8', 0, 3.6, 1.7);
-heartStageGroup.add(heartStageLight);
-
-// --- Style B: Neon 3D Ribbon Heart (Dual intertwined tubes + flowing sparks) ---
-const heartRibbonGroup = new THREE.Group();
-heartStageGroup.add(heartRibbonGroup);
-
-function buildHeartCurve(scale, zTwistAmp = 0, freq = 2) {
-  const pts = [];
-  const n = 128;
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
-    const [hx, hy] = evalHeartXY(t);
-    pts.push(new THREE.Vector3(hx * scale, hy * scale, Math.sin(t * freq) * zTwistAmp));
-  }
-  return new THREE.CatmullRomCurve3(pts, true);
-}
-
-const hrCurveOuter = buildHeartCurve(0.68, 0.055, 2);
-const hrCurveInner = buildHeartCurve(0.52, -0.065, 3);
-const HR_TUBE_SEGS = 240;
-const HR_RADIAL = 8;
-const HR_IDX_PER_SEG = HR_RADIAL * 6;
-
-const hrTubeGeoOuter = new THREE.TubeGeometry(hrCurveOuter, HR_TUBE_SEGS, 0.014, HR_RADIAL, true);
-const hrTubeGeoInner = new THREE.TubeGeometry(hrCurveInner, HR_TUBE_SEGS, 0.010, HR_RADIAL, true);
-const hrTubeMatOuter = new THREE.MeshStandardMaterial({
-  color: '#ff66a3',
-  emissive: '#ff1f6d',
-  emissiveIntensity: 3.9,
-  roughness: 0.2,
-});
-const hrTubeMatInner = new THREE.MeshStandardMaterial({
-  color: '#ffe0f0',
-  emissive: '#ffae60',
-  emissiveIntensity: 3.4,
-  roughness: 0.22,
-});
-heartRibbonGroup.add(new THREE.Mesh(hrTubeGeoOuter, hrTubeMatOuter));
-heartRibbonGroup.add(new THREE.Mesh(hrTubeGeoInner, hrTubeMatInner));
-
-const HR_SPARK_COUNT = 240;
-const hrSparkPos = new Float32Array(HR_SPARK_COUNT * 3);
-const hrSparkCol = new Float32Array(HR_SPARK_COUNT * 3);
-const hrSparkMeta = [];
-for (let i = 0; i < HR_SPARK_COUNT; i++) {
-  hrSparkMeta.push({
-    outer: i % 2 === 0,
-    u0: i / HR_SPARK_COUNT,
-    speed: 0.09 + (i % 7) * 0.018,
-    jitterR: (hpRnd() - 0.5) * 0.045,
-    jitterZ: (hpRnd() - 0.5) * 0.065,
-  });
-  tmpCol.copy(i % 2 === 0 ? cRose : cGold).lerp(cPink, 0.35);
-  hrSparkCol[i * 3] = tmpCol.r;
-  hrSparkCol[i * 3 + 1] = tmpCol.g;
-  hrSparkCol[i * 3 + 2] = tmpCol.b;
-}
-const hrSparkGeo = new THREE.BufferGeometry();
-hrSparkGeo.setAttribute('position', new THREE.BufferAttribute(hrSparkPos, 3));
-hrSparkGeo.setAttribute('color', new THREE.BufferAttribute(hrSparkCol, 3));
-const hrSparkMat = new THREE.PointsMaterial({
-  size: 0.115,
-  map: flakeTex,
-  vertexColors: true,
-  transparent: true,
-  opacity: 0,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-});
-const hrSparks = new THREE.Points(hrSparkGeo, hrSparkMat);
-hrSparks.frustumCulled = false;
-heartRibbonGroup.add(hrSparks);
-
-// --- Style C: Floating 3D Crystal Heart Lanterns around Tree (36 beveled hearts) ---
 const heartLanternsGroup = new THREE.Group();
-heartRootGroup.add(heartLanternsGroup);
+heartLanternsGroup.visible = false;
+scene.add(heartLanternsGroup);
+
 const beveledHeartGeo = createBeveledHeartGeometry();
 const HL_COUNT = 36;
+const hlRnd = createRng(20261214);
 const hlMat = new THREE.MeshStandardMaterial({
   color: '#ffffff',
   emissive: '#ff4284',
@@ -836,187 +674,41 @@ const hlPalette = [new THREE.Color('#ff2e73'), new THREE.Color('#ff7eb6'), new T
 for (let i = 0; i < HL_COUNT; i++) {
   hlMesh.setColorAt(i, hlPalette[i % hlPalette.length]);
   hlMeta.push({
-    angle0: (i / HL_COUNT) * Math.PI * 2 * 2.5 + hpRnd() * 0.4,
+    angle0: (i / HL_COUNT) * Math.PI * 2 * 2.5 + hlRnd() * 0.4,
     yBase: 0.6 + (i / HL_COUNT) * 2.65,
-    rad: 1.15 + (1 - i / HL_COUNT) * 0.55 + (hpRnd() - 0.5) * 0.25,
-    scale: 0.11 + hpRnd() * 0.09,
-    spinSpeed: 0.65 + hpRnd() * 0.65,
-    riseSpeed: 0.16 + hpRnd() * 0.12,
-    phase: hpRnd() * Math.PI * 2,
+    rad: 1.15 + (1 - i / HL_COUNT) * 0.55 + (hlRnd() - 0.5) * 0.25,
+    scale: 0.11 + hlRnd() * 0.09,
+    spinSpeed: 0.65 + hlRnd() * 0.65,
+    riseSpeed: 0.16 + hlRnd() * 0.12,
+    phase: hlRnd() * Math.PI * 2,
   });
 }
 if (hlMesh.instanceColor) hlMesh.instanceColor.needsUpdate = true;
 heartLanternsGroup.add(hlMesh);
-
-// --- Style D: Heart Orbit Halo around Tree (Tilted glow rings + 10 orbiting 3D hearts + dust) ---
-const heartHaloGroup = new THREE.Group();
-heartHaloGroup.position.set(0, 1.78, 0);
-heartHaloGroup.rotation.set(0.15, 0, -0.10);
-heartRootGroup.add(heartHaloGroup);
-
-const hhRingMat1 = new THREE.MeshStandardMaterial({
-  color: '#ff9ac8',
-  emissive: '#ff367d',
-  emissiveIntensity: 4.5,
-  roughness: 0.2,
-});
-const hhRingMat2 = new THREE.MeshStandardMaterial({
-  color: '#ffe8a8',
-  emissive: '#ffbd5c',
-  emissiveIntensity: 4.0,
-  roughness: 0.22,
-});
-const hhRing1 = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.014, 10, 128), hhRingMat1);
-hhRing1.rotation.x = Math.PI * 0.5;
-const hhRing2 = new THREE.Mesh(new THREE.TorusGeometry(1.68, 0.009, 10, 128), hhRingMat2);
-hhRing2.rotation.x = Math.PI * 0.5;
-heartHaloGroup.add(hhRing1);
-heartHaloGroup.add(hhRing2);
-
-const HH_HEART_COUNT = 10;
-const hhHeartMat = new THREE.MeshStandardMaterial({
-  color: '#ffffff',
-  emissive: '#ff4286',
-  emissiveIntensity: 3.6,
-  roughness: 0.16,
-  metalness: 0.15,
-});
-const hhHearts = new THREE.InstancedMesh(beveledHeartGeo, hhHeartMat, HH_HEART_COUNT);
-hhHearts.frustumCulled = false;
-for (let i = 0; i < HH_HEART_COUNT; i++) {
-  hhHearts.setColorAt(i, hlPalette[i % hlPalette.length]);
-}
-if (hhHearts.instanceColor) hhHearts.instanceColor.needsUpdate = true;
-heartHaloGroup.add(hhHearts);
-
-const HH_DUST_COUNT = 420;
-const hhDustPos = new Float32Array(HH_DUST_COUNT * 3);
-const hhDustCol = new Float32Array(HH_DUST_COUNT * 3);
-for (let i = 0; i < HH_DUST_COUNT; i++) {
-  const a = (i / HH_DUST_COUNT) * Math.PI * 2 + hpRnd() * 0.08;
-  const r = 1.40 + hpRnd() * 0.38;
-  hhDustPos[i * 3] = Math.cos(a) * r;
-  hhDustPos[i * 3 + 1] = (hpRnd() - 0.5) * 0.16;
-  hhDustPos[i * 3 + 2] = Math.sin(a) * r;
-  tmpCol.copy(i % 3 === 0 ? cGold : cRose).lerp(cPink, hpRnd() * 0.45);
-  hhDustCol[i * 3] = tmpCol.r;
-  hhDustCol[i * 3 + 1] = tmpCol.g;
-  hhDustCol[i * 3 + 2] = tmpCol.b;
-}
-const hhDustGeo = new THREE.BufferGeometry();
-hhDustGeo.setAttribute('position', new THREE.BufferAttribute(hhDustPos, 3));
-hhDustGeo.setAttribute('color', new THREE.BufferAttribute(hhDustCol, 3));
-const hhDustMat = new THREE.PointsMaterial({
-  size: 0.11,
-  map: flakeTex,
-  vertexColors: true,
-  transparent: true,
-  opacity: 0,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-});
-const hhDustPoints = new THREE.Points(hhDustGeo, hhDustMat);
-hhDustPoints.frustumCulled = false;
-heartHaloGroup.add(hhDustPoints);
 
 const heartDummy = new THREE.Object3D();
 
 function syncHeartVisuals(elapsed = 0) {
   const p = THREE.MathUtils.clamp(fxState.heartProgress, 0, 1);
   if (p <= 0.004) {
-    heartRootGroup.visible = false;
-    heartStageLight.intensity = 0;
+    heartLanternsGroup.visible = false;
     return;
   }
-  heartRootGroup.visible = true;
+  heartLanternsGroup.visible = true;
   const ease = 1 - Math.pow(1 - p, 3);
-  const beat = 1.0 + 0.068 * (
-    Math.pow(Math.max(0, Math.sin(elapsed * 2.9)), 6)
-    + 0.45 * Math.pow(Math.max(0, Math.sin(elapsed * 2.9 - 0.55)), 8)
-  );
-
-  // Align centerpiece stage gracefully in front of upper tree facing the orbiting camera
-  const dxCam = camera.position.x - controls.target.x;
-  const dzCam = camera.position.z - controls.target.z;
-  const dLen = Math.hypot(dxCam, dzCam) || 1;
-  const nx = dxCam / dLen;
-  const nz = dzCam / dLen;
-  heartStageGroup.position.set(nx * 1.56, 2.02 + Math.sin(elapsed * 1.4) * 0.04, nz * 1.56);
-  heartStageGroup.rotation.y = Math.atan2(nx, nz) + Math.sin(elapsed * 0.85) * 0.16;
-
-  const style = fxState.heartStyle;
-  heartParticleGroup.visible = style === 'particle';
-  heartRibbonGroup.visible = style === 'ribbon';
-  heartLanternsGroup.visible = style === 'lanterns';
-  heartHaloGroup.visible = style === 'halo';
-  heartStageLight.intensity = (style === 'particle' || style === 'ribbon') && fxState.lightsOn ? ease * 1.65 : 0;
-
-  if (style === 'particle') {
-    const arr = hpGeo.attributes.position.array;
-    for (let i = 0; i < HP_COUNT; i++) {
-      const ix = i * 3;
-      const sway = Math.sin(elapsed * 2.0 + hpPhase[i]) * 0.015 * ease;
-      const tx = hpTarget[ix] * beat + sway;
-      const ty = hpTarget[ix + 1] * beat + Math.cos(elapsed * 1.7 + hpPhase[i]) * 0.015 * ease;
-      const tz = hpTarget[ix + 2] * beat;
-      arr[ix] = THREE.MathUtils.lerp(hpScatter[ix], tx, ease);
-      arr[ix + 1] = THREE.MathUtils.lerp(hpScatter[ix + 1], ty, ease);
-      arr[ix + 2] = THREE.MathUtils.lerp(hpScatter[ix + 2], tz, ease);
-    }
-    hpGeo.attributes.position.needsUpdate = true;
-    hpMat.opacity = ease * 0.96;
-  } else if (style === 'ribbon') {
-    const segs = Math.max(2, Math.floor(ease * HR_TUBE_SEGS));
-    hrTubeGeoOuter.setDrawRange(0, segs * HR_IDX_PER_SEG);
-    hrTubeGeoInner.setDrawRange(0, segs * HR_IDX_PER_SEG);
-    heartRibbonGroup.scale.setScalar((0.72 + 0.28 * ease) * beat);
-    hrTubeMatOuter.emissiveIntensity = fxState.lightsOn ? 3.8 + 0.6 * Math.sin(elapsed * 3.0) : 0.15;
-    hrTubeMatInner.emissiveIntensity = fxState.lightsOn ? 3.4 + 0.5 * Math.cos(elapsed * 3.2) : 0.15;
-
-    const sArr = hrSparkGeo.attributes.position.array;
-    for (let i = 0; i < HR_SPARK_COUNT; i++) {
-      const m = hrSparkMeta[i];
-      const u = (m.u0 + elapsed * m.speed) % 1;
-      const pt = (m.outer ? hrCurveOuter : hrCurveInner).getPointAt(u);
-      sArr[i * 3] = pt.x + m.jitterR;
-      sArr[i * 3 + 1] = pt.y + m.jitterR * 0.6;
-      sArr[i * 3 + 2] = pt.z + m.jitterZ;
-    }
-    hrSparkGeo.attributes.position.needsUpdate = true;
-    hrSparkMat.opacity = ease * 0.92;
-  } else if (style === 'lanterns') {
-    for (let i = 0; i < HL_COUNT; i++) {
-      const m = hlMeta[i];
-      const stagger = THREE.MathUtils.clamp((ease - (i / HL_COUNT) * 0.45) / 0.55, 0, 1);
-      const y = 0.55 + ((m.yBase - 0.55 + elapsed * m.riseSpeed) % 2.85);
-      const a = m.angle0 + elapsed * 0.28;
-      heartDummy.position.set(Math.cos(a) * m.rad, y, Math.sin(a) * m.rad);
-      heartDummy.rotation.set(Math.sin(elapsed * 1.4 + m.phase) * 0.15, a + elapsed * m.spinSpeed, 0);
-      heartDummy.scale.setScalar(m.scale * stagger * (0.94 + 0.08 * Math.sin(elapsed * 3.0 + m.phase)));
-      heartDummy.updateMatrix();
-      hlMesh.setMatrixAt(i, heartDummy.matrix);
-    }
-    hlMesh.instanceMatrix.needsUpdate = true;
-    hlMat.emissiveIntensity = fxState.lightsOn ? 3.1 : 0.2;
-  } else if (style === 'halo') {
-    const orbitRot = elapsed * 0.42;
-    heartHaloGroup.scale.setScalar(0.65 + 0.35 * ease);
-    hhRing1.scale.setScalar(beat * 0.98);
-    hhRing2.scale.setScalar(1.0 + (beat - 1) * 0.7);
-    hhDustPoints.rotation.y = orbitRot;
-    hhDustMat.opacity = ease * 0.90;
-    for (let i = 0; i < HH_HEART_COUNT; i++) {
-      const a = (i / HH_HEART_COUNT) * Math.PI * 2 + orbitRot;
-      const r = 1.60;
-      heartDummy.position.set(Math.cos(a) * r, Math.sin(elapsed * 2.2 + i) * 0.06, Math.sin(a) * r);
-      heartDummy.rotation.set(0, -a + Math.PI * 0.5, 0);
-      heartDummy.scale.setScalar(0.24 * ease * beat);
-      heartDummy.updateMatrix();
-      hhHearts.setMatrixAt(i, heartDummy.matrix);
-    }
-    hhHearts.instanceMatrix.needsUpdate = true;
-    hhHeartMat.emissiveIntensity = fxState.lightsOn ? 3.6 : 0.2;
+  for (let i = 0; i < HL_COUNT; i++) {
+    const m = hlMeta[i];
+    const stagger = THREE.MathUtils.clamp((ease - (i / HL_COUNT) * 0.45) / 0.55, 0, 1);
+    const y = 0.55 + ((m.yBase - 0.55 + elapsed * m.riseSpeed) % 2.85);
+    const a = m.angle0 + elapsed * 0.28;
+    heartDummy.position.set(Math.cos(a) * m.rad, y, Math.sin(a) * m.rad);
+    heartDummy.rotation.set(Math.sin(elapsed * 1.4 + m.phase) * 0.15, a + elapsed * m.spinSpeed, 0);
+    heartDummy.scale.setScalar(m.scale * stagger * (0.94 + 0.08 * Math.sin(elapsed * 3.0 + m.phase)));
+    heartDummy.updateMatrix();
+    hlMesh.setMatrixAt(i, heartDummy.matrix);
   }
+  hlMesh.instanceMatrix.needsUpdate = true;
+  hlMat.emissiveIntensity = fxState.lightsOn ? 3.1 : 0.2;
 }
 
 let bulbMaterials = [];
@@ -1084,7 +776,6 @@ new GLTFLoader().load(
         targetStripProgress: Number(fxState.targetStripProgress.toFixed(3)),
         heartActive: fxState.heartActive,
         heartProgress: Number(fxState.heartProgress.toFixed(3)),
-        heartStyle: fxState.heartStyle,
         activeEffectLabel: fxState.activeEffectLabel,
       }),
       setAngle: (x, y, z) => {
@@ -1181,19 +872,6 @@ updateButtons();
 export const sceneFxApi = {
   getState: () => fxState,
   getThemes: () => AURA_THEMES,
-  getHeartStyles: () => HEART_STYLES,
-  setHeartStyle: (styleId, { activate = true } = {}) => {
-    const found = HEART_STYLES.find((s) => s.id === styleId);
-    if (!found) return;
-    fxState.heartStyle = found.id;
-    if (activate) {
-      fxState.heartActive = true;
-      fxState.targetHeartProgress = 1.0;
-      if (fxState.heartProgress < 0.05) fxState.heartProgress = 0.08;
-      spawnWishBurst(70, '#ff6ea6');
-    }
-    fxState.activeEffectLabel = `${found.name} · ${fxState.heartActive ? '已开启' : '待机'}`;
-  },
   setBloomStrength: (v) => {
     fxState.bloomBaseStrength = THREE.MathUtils.clamp(v, 0, 1.5);
   },
@@ -1290,9 +968,8 @@ export const sceneFxApi = {
     } else if (gesture === 'Half_Heart') {
       fxState.heartActive = !fxState.heartActive;
       fxState.targetHeartProgress = fxState.heartActive ? 1.0 : 0.0;
-      const st = HEART_STYLES.find((s) => s.id === fxState.heartStyle) || HEART_STYLES[0];
       if (fxState.heartActive) {
-        fxState.activeEffectLabel = `比心手势 · ${st.name}`;
+        fxState.activeEffectLabel = '比心手势 · 漫天浮心海';
         if (isEdgeTrigger) spawnWishBurst(95, '#ff6aa8');
       } else {
         fxState.activeEffectLabel = '比心手势 · 爱心已收起';

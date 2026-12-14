@@ -4,7 +4,7 @@
 // ===============================================================================================================
 
 import { FilesetResolver, GestureRecognizer } from './vendor/mediapipe/vision_bundle.js';
-import { sceneFxApi } from './web.js?v=20261214d';
+import { sceneFxApi } from './web.js?v=20261214e';
 
 const WASM_BASE = './blender/vendor/mediapipe/wasm';
 const MODEL_PATH = './blender/vendor/mediapipe/gesture_recognizer.task';
@@ -643,18 +643,13 @@ function updateTelemetryUI({ palmX = 0.5, palmY = 0.5, pinchDist = null } = {}) 
     }
   }
   if (statHeart) {
-    const styles = sceneFxApi.getHeartStyles();
-    const st = styles.find((s) => s.id === fxState.heartStyle) || styles[0];
-    statHeart.textContent = fxState.heartActive ? `💖 已生成 · ${st.short}` : `待机 · ${st.short}`;
+    statHeart.textContent = fxState.heartActive ? '💖 漫天浮心已生成' : '待机';
   }
   if (statFx) statFx.textContent = fxState.activeEffectLabel;
 
-  // Highlight matching debug key button & heart style choice
+  // Highlight matching debug key button
   document.querySelectorAll('[data-sim-gesture]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.simGesture === currentGesture);
-  });
-  document.querySelectorAll('[data-heart-style]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.heartStyle === fxState.heartStyle);
   });
 
   if (sliderSpread && Math.abs(Number(sliderSpread.value) - fxState.targetSpread) > 0.02 && document.activeElement !== sliderSpread) {
@@ -913,13 +908,6 @@ btnRecPlay?.addEventListener('click', () => startPlayback(recordedPayload));
 btnRecExport?.addEventListener('click', exportRecordedJson);
 btnRecUserStrip?.addEventListener('click', () => loadAndPlayUserStripJson());
 btnRecUserHeart?.addEventListener('click', () => loadAndPlayUserHeartJson());
-
-document.querySelectorAll('[data-heart-style]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    sceneFxApi.setHeartStyle(btn.dataset.heartStyle, { activate: true });
-    updateTelemetryUI();
-  });
-});
 btnRecDemo?.addEventListener('click', () => {
   recordedPayload = buildDemoRecording();
   updateRecorderUI();
@@ -1120,10 +1108,6 @@ window.__gestureDebug = {
   openDrawer: () => toggleDrawer(true),
   closeDrawer: () => toggleDrawer(false),
   trigger: (g) => triggerKeyboardOrDebugGesture(g),
-  setHeartStyle: (id) => {
-    sceneFxApi.setHeartStyle(id, { activate: true });
-    updateTelemetryUI();
-  },
   startRecording: () => { if (!isRecording) toggleRecording(); },
   stopRecording: () => { if (isRecording) toggleRecording(); },
   loadDemo: () => { recordedPayload = buildDemoRecording(); updateRecorderUI(); return recordedPayload; },
