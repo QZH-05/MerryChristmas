@@ -14,9 +14,15 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { getPageMusic } from '../christmas-music.js?v=20261214g';
+import { getPageMusic } from '../christmas-music.js?v=20261214h';
 
 const MODEL_PATH = './blender/christmas_tree.glb';
+
+const isAdminMode = document.body?.dataset?.adminMode === 'true';
+const params = isAdminMode ? new URLSearchParams(location.search) : null;
+const isStillMode = Boolean(params?.has('still'));
+const angleParam = params?.get('angle') || null;
+const introParam = params?.has('intro') ? THREE.MathUtils.clamp(Number(params.get('intro')) || 0, 0, 1) : null;
 
 const canvas = document.getElementById('blender-canvas');
 const hudStatus = document.getElementById('hud-status');
@@ -53,7 +59,11 @@ const DEFAULT_CAM_POS = new THREE.Vector3(1.18, 0.48, 6.05);
 const DEFAULT_TARGET = new THREE.Vector3(0.04, 1.64, 0.0);
 
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
-camera.position.copy(DEFAULT_CAM_POS);
+if (angleParam === 'side') {
+  camera.position.set(5.95, 0.56, 1.45);
+} else {
+  camera.position.copy(DEFAULT_CAM_POS);
+}
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(DEFAULT_TARGET);
@@ -64,7 +74,7 @@ controls.minDistance = 2.6;
 controls.maxDistance = 13.0;
 controls.minPolarAngle = 0.38;
 controls.maxPolarAngle = Math.PI * 0.515;
-controls.autoRotate = false;
+controls.autoRotate = isAdminMode ? (!isStillMode && angleParam !== 'side') : false;
 controls.autoRotateSpeed = 0.55;
 controls.update();
 
@@ -718,11 +728,11 @@ const INTRO_CAM_START = new THREE.Vector3(2.45, 2.25, 9.2);
 const INTRO_TARGET_START = new THREE.Vector3(0.0, 1.38, 0.0);
 const introItems = [];
 const introState = {
-  active: true,
+  active: !isStillMode && introParam === null && angleParam !== 'side',
   elapsed: 0,
   duration: 2.85,
-  progress: 0,
-  lightIntensityMul: 0,
+  progress: isStillMode || angleParam === 'side' ? 1 : (introParam ?? 0),
+  lightIntensityMul: isStillMode || angleParam === 'side' ? 1 : 0,
   starBurstFired: false,
   cameraYielded: false,
 };
@@ -914,11 +924,52 @@ new GLTFLoader().load(
     });
 
     scene.add(model);
-    controls.autoRotate = false;
-    applyIntroAtProgress(0);
-    controls.update();
-    if (hudStatus) hudStatus.textContent = '开场点亮中...';
+    if (introState.active) {
+      controls.autoRotate = false;
+      applyIntroAtProgress(0);
+      controls.update();
+      if (hudStatus) hudStatus.textContent = isAdminMode ? 'INTRO:0%' : '开场点亮中...';
+    } else if (introParam !== null) {
+      introState.starBurstFired = introParam >= 0.85;
+      applyIntroAtProgress(introParam);
+      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
+    } else {
+      introState.lightIntensityMul = 1;
+      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN';
+    }
     updateButtons();
+    if (isAdminMode) {
+      window.__blenderWeb = {
+        ready: true,
+        model: MODEL_PATH,
+        bloomOn: () => fxState.bloomOn,
+        lightsOn: () => fxState.lightsOn,
+        getFxState: () => ({
+          spread: Number(fxState.spread.toFixed(3)),
+          targetSpread: fxState.targetSpread,
+          themeIndex: fxState.themeIndex,
+          themeName: AURA_THEMES[fxState.themeIndex].name,
+          snowSpeedMul: Number(fxState.snowSpeedMul.toFixed(2)),
+          starFocus: Number(fxState.starFocus.toFixed(3)),
+          stripDir: fxState.stripDir,
+          stripProgress: Number(fxState.stripProgress.toFixed(3)),
+          targetStripProgress: Number(fxState.targetStripProgress.toFixed(3)),
+          heartActive: fxState.heartActive,
+          heartProgress: Number(fxState.heartProgress.toFixed(3)),
+          introActive: introState.active,
+          introProgress: Number(introState.progress.toFixed(3)),
+          activeEffectLabel: fxState.activeEffectLabel,
+        }),
+        replayIntro: () => replayIntro(),
+        setAngle: (x, y, z) => {
+          controls.autoRotate = false;
+          camera.position.set(x, y, z);
+          controls.update();
+          updateButtons();
+        },
+        triggerFx: (gestureName, opts) => sceneFxApi.triggerGesture(gestureName, opts),
+      };
+    }
   },
   undefined,
   (err) => {
@@ -966,8 +1017,10 @@ function setLights(on) {
 function setBloom(on) {
   fxState.bloomOn = on;
   bloomPass.enabled = on;
-  if (hudStatus && loadedRoot && !introState.active) {
-    hudStatus.textContent = on ? '雪夜森林 · 辉光开启' : '雪夜森林 · 纯净夜景';
+  if (hudStatus && loadedRoot && (!introState.active || isAdminMode)) {
+    hudStatus.textContent = isAdminMode
+      ? (on ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN')
+      : (on ? '雪夜森林 · 辉光开启' : '雪夜森林 · 纯净夜景');
   }
   updateButtons();
 }
@@ -1143,21 +1196,25 @@ let elapsed = 0;
 
 renderer.setAnimationLoop(() => {
   const dt = Math.min(0.05, clock.getDelta());
-  elapsed += dt;
+  if (!isStillMode) elapsed += dt;
 
   // 0. 3D Choreography Entrance Animation
-  if (introState.active && loadedRoot) {
+  if (introState.active && loadedRoot && !isStillMode) {
     introState.elapsed += dt;
     introState.progress = Math.min(1, introState.elapsed / introState.duration);
     applyIntroAtProgress(introState.progress);
     if (introState.progress >= 1) {
       introState.active = false;
       introState.lightIntensityMul = 1;
-      controls.autoRotate = true;
+      controls.autoRotate = angleParam !== 'side';
       updateButtons();
-      if (hudStatus) hudStatus.textContent = fxState.bloomOn ? '雪夜森林 · 辉光开启' : '雪夜森林 · 纯净夜景';
+      if (hudStatus) {
+        hudStatus.textContent = isAdminMode
+          ? (fxState.bloomOn ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN')
+          : (fxState.bloomOn ? '雪夜森林 · 辉光开启' : '雪夜森林 · 纯净夜景');
+      }
     } else if (hudStatus) {
-      hudStatus.textContent = '开场点亮中...';
+      hudStatus.textContent = isAdminMode ? `INTRO:${Math.round(introState.progress * 100)}%` : '开场点亮中...';
     }
   }
 
@@ -1251,8 +1308,8 @@ renderer.setAnimationLoop(() => {
   }
 
   // 3. Fairy-Light Twinkle + Sky Star Shimmer (respects smooth entrance ignition!)
-  if (fxState.lightsOn) {
-    const lMul = introState.active ? introState.lightIntensityMul : 1.0;
+  if (fxState.lightsOn && (!isStillMode || introParam !== null)) {
+    const lMul = introState.active || introParam !== null ? introState.lightIntensityMul : 1.0;
     const twinkle = (3.8 + 0.85 * Math.sin(elapsed * 2.4) + fxState.spread * 1.1) * lMul;
     for (const m of bulbMaterials) m.emissiveIntensity = twinkle;
     stripTubeMat.emissiveIntensity = (3.9 + 0.65 * Math.sin(elapsed * 3.0)) * lMul;

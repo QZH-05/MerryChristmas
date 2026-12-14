@@ -141,24 +141,24 @@
       color: #ffe2f2;
     }
 
-    /* --- Visitor-Friendly Hand Gesture Panel --- */
+    /* --- Visitor-Friendly Hand Gesture Popover --- */
     .gesture-drawer {
       position: fixed;
       top: 14px;
       right: 14px;
-      bottom: 68px;
-      width: 300px;
+      width: 292px;
+      max-height: calc(100vh - 86px);
       z-index: 20;
       display: flex;
       flex-direction: column;
       gap: 10px;
       padding: 13px;
       border-radius: 14px;
-      background: rgba(6, 13, 34, 0.86);
+      background: rgba(6, 13, 34, 0.88);
       border: 1px solid rgba(145, 198, 255, 0.26);
       backdrop-filter: blur(16px);
       overflow-y: auto;
-      transform: translateX(340px);
+      transform: translateX(330px);
       opacity: 0;
       pointer-events: none;
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
@@ -216,13 +216,10 @@
       align-items: center;
     }
 
-    #gesture-canvas {
-      width: 100%;
-      height: 162px;
-      border-radius: 9px;
-      border: 1px solid rgba(107, 229, 255, 0.28);
-      background: #061028;
-      display: block;
+    .section-tip {
+      font-size: 10px;
+      font-weight: 500;
+      color: var(--hud-muted);
     }
 
     .btn-row {
@@ -287,15 +284,35 @@
     }
 
     .guide-item {
+      appearance: none;
+      width: 100%;
+      font-family: inherit;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 6px 8px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid rgba(145, 198, 255, 0.1);
-      font-size: 11px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(145, 198, 255, 0.14);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+    }
+
+    .guide-item:hover {
+      background: rgba(107, 229, 255, 0.16);
+      border-color: rgba(107, 229, 255, 0.48);
+      transform: translateY(-1px);
+    }
+
+    .guide-item:active {
+      transform: scale(0.985);
+    }
+
+    .guide-item.active {
+      background: rgba(255, 217, 114, 0.16);
+      border-color: rgba(255, 217, 114, 0.58);
     }
 
     .guide-gesture {
@@ -308,6 +325,11 @@
       color: var(--hud-muted);
       text-align: right;
       font-size: 10.5px;
+    }
+
+    .guide-item:hover .guide-desc,
+    .guide-item.active .guide-desc {
+      color: #eef4fc;
     }
 
     body.hud-hidden .hud-top,
@@ -352,46 +374,45 @@
     </div>
 
     <div class="drawer-section">
-      <div class="section-title">
-        <span>实时镜头互动</span>
-      </div>
       <video id="gesture-video" playsinline muted hidden></video>
-      <canvas id="gesture-canvas" width="280" height="168"></canvas>
       <div class="btn-row">
         <button id="btn-cam-start" class="cam-btn primary" type="button">📷 开启摄像头</button>
-        <button id="btn-cam-stop" class="cam-btn" type="button" disabled>⏹ 关闭镜头</button>
+        <button id="btn-cam-stop" class="cam-btn" type="button" disabled>⏹ 关闭摄像头</button>
       </div>
-      <div id="gesture-cam-notice" class="cam-notice">本地浏览器实时识别手势，画面不会上传至任何服务器。</div>
-      <div id="gesture-active-pill" class="gesture-pill">✨ 当前状态：自然微旋</div>
+      <div id="gesture-cam-notice" class="cam-notice">开启摄像头后可对着镜头比手势；画面仅在本地识别，不上传服务器。</div>
+      <div id="gesture-active-pill" class="gesture-pill">✨ 当前效果：自然微旋</div>
     </div>
 
     <div class="drawer-section">
-      <div class="section-title"><span>手势玩法指南</span></div>
+      <div class="section-title">
+        <span>手势玩法指南</span>
+        <span class="section-tip">点击可直接触发效果</span>
+      </div>
       <div class="guide-list">
-        <div class="guide-item">
+        <button class="guide-item" data-guide-gesture="Open_Palm" type="button">
           <span class="guide-gesture">🖐 张开手掌</span>
           <span class="guide-desc">星愿绽放 · 树饰散开</span>
-        </div>
-        <div class="guide-item">
+        </button>
+        <button class="guide-item" data-guide-gesture="Closed_Fist" type="button">
           <span class="guide-gesture">✊ 握拳聚拢</span>
           <span class="guide-desc">星光归位 · 恢复树形</span>
-        </div>
-        <div class="guide-item">
+        </button>
+        <button class="guide-item" data-guide-gesture="Victory" type="button">
           <span class="guide-gesture">✌️ 比耶 (V字)</span>
           <span class="guide-desc">幻彩流光 · 切换节日配色</span>
-        </div>
-        <div class="guide-item">
+        </button>
+        <button class="guide-item" data-guide-gesture="Pointing_Up" type="button">
           <span class="guide-gesture">☝️ 食指指天</span>
           <span class="guide-desc">仰拍聚焦 · 树顶星芒</span>
-        </div>
-        <div class="guide-item">
-          <span class="guide-gesture">🔄 食指顺时针画圈</span>
-          <span class="guide-desc">加/关绕树螺旋灯带</span>
-        </div>
-        <div class="guide-item">
+        </button>
+        <button class="guide-item" data-guide-gesture="Spiral_CW" type="button">
+          <span class="guide-gesture">🔄 顺时针画圈</span>
+          <span class="guide-desc">加 / 关绕树螺旋灯带</span>
+        </button>
+        <button class="guide-item" data-guide-gesture="Half_Heart" type="button">
           <span class="guide-gesture">🫶 单手比心 (C形)</span>
           <span class="guide-desc">生成 / 收起漫天浮心</span>
-        </div>
+        </button>
       </div>
     </div>
   </aside>
@@ -415,6 +436,6 @@
       }
     });
   </script>
-  <script type="module" src="./blender/gesture.js?v=20261214g"></script>
+  <script type="module" src="./blender/gesture.js?v=20261214h"></script>
 </body>
 </html>
