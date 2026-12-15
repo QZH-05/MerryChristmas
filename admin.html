@@ -357,7 +357,7 @@
       transform: translateX(-50%) translateY(8px);
     }
   </style>
-  <link rel="stylesheet" href="./responsive-hud.css?v=20261215a" />
+  <link rel="stylesheet" href="./responsive-hud.css?v=20261215c" />
 
   <script type="importmap">
   {
@@ -396,7 +396,7 @@
       <div class="section-title">
         <span>手部追踪预览 (21 关键点)</span>
       </div>
-      <video id="gesture-video" playsinline muted hidden></video>
+      <video id="gesture-video" class="gesture-video-hidden" playsinline autoplay muted></video>
       <canvas id="gesture-canvas" width="280" height="168"></canvas>
       <div class="btn-row">
         <button id="btn-cam-start" class="dbg-btn" type="button">📷 开启摄像头</button>
@@ -499,6 +499,6 @@
   </nav>
 
   <script type="module" src="./responsive-hud.js?v=20261215a"></script>
-  <script type="module" src="./blender/admin.js?v=20261215b"></script>
+  <script type="module" src="./blender/admin.js?v=20261215c"></script>
 </body>
 </html>

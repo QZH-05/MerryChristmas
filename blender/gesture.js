@@ -4,9 +4,12 @@
 
 import {
   createHandGestureRecognizer,
+  requestUserCameraStream,
+  describeCameraError,
+  formatGestureLoaderStatus,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261215b';
+} from './gesture-core.js?v=20261215c';
 import { sceneFxApi } from './web.js?v=20261215b';
 
 const GESTURE_LABELS = {
@@ -61,48 +64,68 @@ function toggleDrawer(force) {
 btnPanelToggle?.addEventListener('click', () => toggleDrawer());
 btnDrawerClose?.addEventListener('click', () => toggleDrawer(false));
 
-// --- MediaPipe Loader (on-demand when visitor opens camera) ---
+// --- MediaPipe Loader (on-demand after camera permission succeeds) ---
 async function ensureRecognizer() {
   if (recognizer) return recognizer;
   if (recognizerInitPromise) return recognizerInitPromise;
 
   recognizerInitPromise = (async () => {
-    if (camNotice) camNotice.textContent = '正在启动手势引擎，请稍候...';
-    recognizer = await createHandGestureRecognizer();
-    return recognizer;
+    try {
+      recognizer = await createHandGestureRecognizer((info) => {
+        if (camNotice && webcamRunning) camNotice.textContent = formatGestureLoaderStatus(info, '摄像头已开启');
+      });
+      return recognizer;
+    } catch (err) {
+      recognizerInitPromise = null;
+      throw err;
+    }
   })();
 
   return recognizerInitPromise;
 }
 
-// --- Webcam Start / Stop Toggle ---
+// --- Webcam Start / Stop Toggle (Camera Permission First inside User Gesture!) ---
 async function startWebcam() {
   if (webcamRunning) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    if (camNotice) camNotice.textContent = '当前环境不支持摄像头调用（请使用 HTTPS 或点击下方指南直接体验）。';
+  if (btnCamStart) btnCamStart.disabled = true;
+  if (camNotice) camNotice.textContent = '请在浏览器弹窗中允许开启摄像头...';
+
+  let stream = null;
+  try {
+    stream = await requestUserCameraStream();
+  } catch (err) {
+    if (btnCamStart) btnCamStart.disabled = false;
+    if (btnCamStop) btnCamStop.disabled = true;
+    if (camNotice) camNotice.textContent = describeCameraError(err);
     return;
   }
-  try {
-    await ensureRecognizer();
-    webcamStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-      audio: false,
-    });
-    if (videoEl) {
-      videoEl.srcObject = webcamStream;
-      await videoEl.play();
-    }
-    webcamRunning = true;
-    handRotationTracker.arm(sceneFxApi.getState().targetStripProgress);
-    if (camNotice) camNotice.textContent = '摄像头已开启 · 对准镜头比出下方手势即可隔空触发特效。';
-    if (btnCamStart) btnCamStart.disabled = true;
-    if (btnCamStop) btnCamStop.disabled = false;
-    updateFeedbackUI();
-  } catch {
-    if (camNotice) {
-      camNotice.textContent = '未获得摄像头权限 · 仍可直接点击下方玩法指南卡片体验效果。';
+
+  webcamStream = stream;
+  webcamRunning = true;
+  handRotationTracker.arm(sceneFxApi.getState().targetStripProgress);
+  if (btnCamStop) btnCamStop.disabled = false;
+
+  if (videoEl) {
+    videoEl.srcObject = stream;
+    try { await videoEl.play(); } catch {}
+  }
+
+  if (!recognizer) {
+    if (camNotice) camNotice.textContent = '摄像头已开启 · 正在准备 AI 手势识别引擎...';
+    try {
+      await ensureRecognizer();
+    } catch (err) {
+      if (!webcamRunning) return;
+      const errMsg = `摄像头已开启，但手势模型加载失败（${err?.message || '网络异常'}），可重新开启重试或直接点击下方卡片`;
+      stopWebcam();
+      if (camNotice) camNotice.textContent = errMsg;
+      return;
     }
   }
+
+  if (!webcamRunning) return;
+  if (camNotice) camNotice.textContent = '摄像头已开启 · 对准镜头比出下方手势即可隔空触发特效。';
+  updateFeedbackUI();
 }
 
 function stopWebcam() {

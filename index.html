@@ -397,7 +397,7 @@
       margin-top: 2px;
     }
   </style>
-  <link rel="stylesheet" href="./responsive-hud.css?v=20261215a" />
+  <link rel="stylesheet" href="./responsive-hud.css?v=20261215c" />
 
   <script type="importmap">
   {
@@ -410,7 +410,7 @@
   <link rel="modulepreload" href="./papercraft/vendor/three/three.core.js" />
   <link rel="modulepreload" href="./papercraft/vendor/three/three.module.js" />
   <link rel="modulepreload" href="./blender/web.js?v=20261215b" />
-  <link rel="modulepreload" href="./blender/gesture.js?v=20261215b" />
+  <link rel="modulepreload" href="./blender/gesture.js?v=20261215c" />
 </head>
 <body data-music-variant="blender">
   <canvas id="blender-canvas" aria-label="雪夜森林 3D 圣诞树互动场景"></canvas>
@@ -442,7 +442,7 @@
     </div>
 
     <div class="drawer-section">
-      <video id="gesture-video" playsinline muted hidden></video>
+      <video id="gesture-video" class="gesture-video-hidden" playsinline autoplay muted></video>
       <div class="btn-row">
         <button id="btn-cam-start" class="cam-btn primary" type="button">📷 开启摄像头</button>
         <button id="btn-cam-stop" class="cam-btn" type="button" disabled>⏹ 关闭摄像头</button>
@@ -548,7 +548,7 @@
         if (loaderText) loaderText.textContent = '✨ 正在加载 3D 引擎...';
         if (loaderBar) loaderBar.style.width = '18%';
         await import('./blender/web.js?v=20261215b');
-        await import('./blender/gesture.js?v=20261215b');
+        await import('./blender/gesture.js?v=20261215c');
       } catch (err) {
         console.error('3D scene bootstrap failed:', err);
         showLoadFailure('网络连接缓慢或浏览器暂不支持 WebGL，可重试或体验极速版');

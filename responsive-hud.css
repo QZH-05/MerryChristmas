@@ -6,6 +6,16 @@
   display: none;
 }
 
+.gesture-video-hidden {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0.001;
+  pointer-events: none;
+}
+
 .hud-toggle-btn {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));

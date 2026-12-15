@@ -6,9 +6,12 @@
 import {
   HAND_CONNECTIONS,
   createHandGestureRecognizer,
+  requestUserCameraStream,
+  describeCameraError,
+  formatGestureLoaderStatus,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261215b';
+} from './gesture-core.js?v=20261215c';
 import { sceneFxApi } from './web.js?v=20261215b';
 
 const USER_STRIP_JSON_PATH = './blender/gestures/hand_spiral_strip.json';
@@ -263,43 +266,67 @@ async function ensureRecognizer() {
   if (recognizerInitPromise) return recognizerInitPromise;
 
   recognizerInitPromise = (async () => {
-    if (camNotice) camNotice.textContent = '正在加载本地 MediaPipe WASM 与手势模型...';
-    recognizer = await createHandGestureRecognizer();
-    if (camNotice) camNotice.textContent = 'MediaPipe 模型已就绪 · 可开启摄像头，或用键盘按键 / JSON 回放调试';
-    return recognizer;
+    try {
+      recognizer = await createHandGestureRecognizer((info) => {
+        if (camNotice && webcamRunning) {
+          camNotice.textContent = formatGestureLoaderStatus(info, '摄像头已开启');
+        } else if (camNotice) {
+          camNotice.textContent = formatGestureLoaderStatus(info, '手势调试台');
+        }
+      });
+      if (camNotice && !webcamRunning) camNotice.textContent = 'MediaPipe 模型已就绪 · 可开启摄像头，或用键盘按键 / JSON 回放调试';
+      return recognizer;
+    } catch (err) {
+      recognizerInitPromise = null;
+      throw err;
+    }
   })();
 
   return recognizerInitPromise;
 }
 
-// --- Webcam Lifecycle ---
+// --- Webcam Lifecycle (Request Camera Permission First Inside User Tap!) ---
 async function startWebcam() {
   if (webcamRunning) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    if (camNotice) camNotice.textContent = '当前环境不支持摄像头 API，请使用下方键盘按键或示例 JSON 调试。';
+  if (btnCamStart) btnCamStart.disabled = true;
+  if (camNotice) camNotice.textContent = '请在浏览器弹窗中允许访问摄像头...';
+
+  let stream = null;
+  try {
+    stream = await requestUserCameraStream();
+  } catch (err) {
+    if (btnCamStart) btnCamStart.disabled = false;
+    if (btnCamStop) btnCamStop.disabled = true;
+    if (camNotice) camNotice.textContent = `${describeCameraError(err)} · 可继续使用键盘按键或 JSON 回放`;
     return;
   }
-  try {
-    await ensureRecognizer();
-    webcamStream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-      audio: false,
-    });
-    if (videoEl) {
-      videoEl.srcObject = webcamStream;
-      await videoEl.play();
-    }
-    webcamRunning = true;
-    isPlayingBack = false;
-    activeSource = 'WEBCAM_MEDIAPIPE';
-    if (camNotice) camNotice.textContent = '摄像头已开启 · 对准手掌即可识别并触发树特效';
-    if (btnCamStart) btnCamStart.disabled = true;
-    if (btnCamStop) btnCamStop.disabled = false;
-  } catch (err) {
-    if (camNotice) {
-      camNotice.textContent = `未获取到摄像头（${err.name || 'Blocked'}），可使用键盘按键或 JSON 回放进行调试与录制`;
+
+  webcamStream = stream;
+  webcamRunning = true;
+  isPlayingBack = false;
+  activeSource = 'WEBCAM_MEDIAPIPE';
+  if (btnCamStop) btnCamStop.disabled = false;
+
+  if (videoEl) {
+    videoEl.srcObject = stream;
+    try { await videoEl.play(); } catch {}
+  }
+
+  if (!recognizer) {
+    if (camNotice) camNotice.textContent = '摄像头已开启 · 正在加载本地 MediaPipe 模型...';
+    try {
+      await ensureRecognizer();
+    } catch (err) {
+      if (!webcamRunning) return;
+      const errMsg = `摄像头已开启，但模型加载失败（${err?.message || '网络异常'}），可重开重试`;
+      stopWebcam();
+      if (camNotice) camNotice.textContent = errMsg;
+      return;
     }
   }
+
+  if (!webcamRunning) return;
+  if (camNotice) camNotice.textContent = '摄像头已开启 · 对准手掌即可识别并触发树特效';
 }
 
 function stopWebcam() {

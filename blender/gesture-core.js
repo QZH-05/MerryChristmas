@@ -1,5 +1,6 @@
 // ===============================================================================================================
-// blender/gesture-core.js — Shared MediaPipe GestureRecognizer Loader, Half-Heart C-Pose & Spiral Motion Tracker
+// blender/gesture-core.js — Shared MediaPipe GestureRecognizer Loader, Camera Helper,
+//                           Half-Heart C-Pose & Spiral Motion Tracker
 // ===============================================================================================================
 
 export const WASM_BASE = './blender/vendor/mediapipe/wasm';
@@ -15,22 +16,163 @@ export const HAND_CONNECTIONS = [
   [5, 9], [9, 13], [13, 17],            // Palm arch
 ];
 
-export async function createHandGestureRecognizer() {
-  const { FilesetResolver, GestureRecognizer } = await import('./vendor/mediapipe/vision_bundle.js');
-  const vision = await FilesetResolver.forVisionTasks(WASM_BASE);
-  try {
-    return await GestureRecognizer.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'GPU' },
-      runningMode: 'VIDEO',
-      numHands: 1,
-    });
-  } catch {
-    return await GestureRecognizer.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: MODEL_PATH, delegate: 'CPU' },
-      runningMode: 'VIDEO',
-      numHands: 1,
-    });
+function withTimeout(promise, ms, msg) {
+  let timer;
+  return Promise.race([
+    promise.finally(() => clearTimeout(timer)),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(msg)), ms);
+    }),
+  ]);
+}
+
+async function fetchBytesWithProgress(url, onProgress) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const total = Number(resp.headers.get('content-length')) || 0;
+  if (!resp.body || typeof resp.body.getReader !== 'function') {
+    const buf = new Uint8Array(await resp.arrayBuffer());
+    onProgress?.(100, buf.byteLength, buf.byteLength);
+    return buf;
   }
+
+  const reader = resp.body.getReader();
+  const chunks = [];
+  let loaded = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.byteLength;
+      const pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : null;
+      onProgress?.(pct, loaded, total);
+    }
+  }
+  const merged = new Uint8Array(loaded);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  onProgress?.(100, loaded, total || loaded);
+  return merged;
+}
+
+/**
+ * Call getUserMedia synchronously inside the click activation before heavy WASM/model loading
+ * so mobile Safari / Chrome always displays the native camera permission prompt immediately.
+ */
+export async function requestUserCameraStream() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    const secureHint = window.isSecureContext === false
+      ? '当前页面不是 HTTPS 安全链接，手机端请通过 https:// 访问后再开启摄像头'
+      : '当前浏览器不支持摄像头调用，请直接使用下方玩法卡片体验';
+    const err = new Error(secureHint);
+    err.code = 'UNSUPPORTED';
+    throw err;
+  }
+
+  const attempts = [
+    { video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false },
+    { video: { facingMode: 'user' }, audio: false },
+    { video: true, audio: false },
+  ];
+
+  let lastErr = null;
+  for (let i = 0; i < attempts.length; i++) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(attempts[i]);
+    } catch (err) {
+      lastErr = err;
+      const recoverable = err?.name === 'OverconstrainedError' || err?.name === 'ConstraintNotSatisfiedError';
+      if (!recoverable || i === attempts.length - 1) throw err;
+    }
+  }
+  throw lastErr;
+}
+
+export function describeCameraError(err) {
+  if (err?.code === 'UNSUPPORTED') return err.message;
+  const name = err?.name || '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return '未获得摄像头权限 · 请在浏览器地址栏/设置中允许访问相机后重试';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return '未检测到可用摄像头设备';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return '摄像头正被其他应用占用，请关闭后重试';
+  }
+  return `无法开启摄像头（${err?.message || name || 'Blocked'}）`;
+}
+
+export function formatGestureLoaderStatus(info, prefix = '摄像头已开启') {
+  if (!info) return `${prefix} · 正在准备手势识别...`;
+  if (info.phase === 'bundle') return `${prefix} · 正在加载手势识别核心...`;
+  if (info.phase === 'wasm') return `${prefix} · 正在加载 WASM 运行环境...`;
+  if (info.phase === 'model') {
+    const pct = info.pct != null ? `${info.pct}%` : '...';
+    const mb = info.total > 0 ? ` (${(info.loaded / 1048576).toFixed(1)}/${(info.total / 1048576).toFixed(1)} MB)` : '';
+    return `${prefix} · 正在载入识别模型 ${pct}${mb}`;
+  }
+  if (info.phase === 'init') return `${prefix} · 正在初始化识别引擎...`;
+  return `${prefix} · 正在准备...`;
+}
+
+export async function createHandGestureRecognizer(onStatus) {
+  onStatus?.({ phase: 'bundle' });
+  const { FilesetResolver, GestureRecognizer } = await withTimeout(
+    import('./vendor/mediapipe/vision_bundle.js'),
+    20000,
+    '手势脚本加载超时',
+  );
+
+  onStatus?.({ phase: 'wasm' });
+  const vision = await withTimeout(
+    FilesetResolver.forVisionTasks(WASM_BASE),
+    15000,
+    'WASM 环境准备超时',
+  );
+
+  onStatus?.({ phase: 'model', pct: 0, loaded: 0, total: 0 });
+  const modelBytes = await withTimeout(
+    fetchBytesWithProgress(MODEL_PATH, (pct, loaded, total) => {
+      onStatus?.({ phase: 'model', pct, loaded, total });
+    }),
+    60000,
+    '手势模型下载超时，请检查网络',
+  );
+
+  onStatus?.({ phase: 'init' });
+  const isMobile = /Mobi|Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 780;
+
+  // Mobile browsers often share limited WebGL2 contexts with Three.js; prefer CPU cleanly on mobile
+  if (!isMobile) {
+    try {
+      return await withTimeout(
+        GestureRecognizer.createFromOptions(vision, {
+          baseOptions: { modelAssetBuffer: modelBytes.slice(), delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numHands: 1,
+        }),
+        9000,
+        'GPU 委托初始化超时',
+      );
+    } catch {
+      // Fall back cleanly to CPU delegate
+    }
+  }
+
+  return await withTimeout(
+    GestureRecognizer.createFromOptions(vision, {
+      baseOptions: { modelAssetBuffer: modelBytes, delegate: 'CPU' },
+      runningMode: 'VIDEO',
+      numHands: 1,
+    }),
+    25000,
+    '手势识别引擎初始化超时',
+  );
 }
 
 // Geometric C-Shape Half-Heart Hand Pose Detector (matched to hand_heart.json geometry)
