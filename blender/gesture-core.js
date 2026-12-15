@@ -2,8 +2,6 @@
 // blender/gesture-core.js — Shared MediaPipe GestureRecognizer Loader, Half-Heart C-Pose & Spiral Motion Tracker
 // ===============================================================================================================
 
-import { FilesetResolver, GestureRecognizer } from './vendor/mediapipe/vision_bundle.js';
-
 export const WASM_BASE = './blender/vendor/mediapipe/wasm';
 export const MODEL_PATH = './blender/vendor/mediapipe/gesture_recognizer.task';
 
@@ -18,6 +16,7 @@ export const HAND_CONNECTIONS = [
 ];
 
 export async function createHandGestureRecognizer() {
+  const { FilesetResolver, GestureRecognizer } = await import('./vendor/mediapipe/vision_bundle.js');
   const vision = await FilesetResolver.forVisionTasks(WASM_BASE);
   try {
     return await GestureRecognizer.createFromOptions(vision, {

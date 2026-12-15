@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { getPageMusic } from '../christmas-music.js?v=20261215a';
+import { getPageMusic } from '../christmas-music.js?v=20261215b';
 
 const MODEL_PATH = './blender/christmas_tree.glb';
 
@@ -33,9 +33,18 @@ const btnLights = document.getElementById('btn-lights');
 const btnReset = document.getElementById('btn-reset');
 const pageMusic = getPageMusic();
 
-// --- Renderer ---
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// --- Renderer (Resilient Mobile & Desktop WebGL Setup) ---
+const isCompactDevice = window.innerWidth <= 780;
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (err) {
+  window.dispatchEvent(new CustomEvent('christmas:load-error', {
+    detail: { message: '当前设备或浏览器暂不支持 3D WebGL，建议切换极速字符版' },
+  }));
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCompactDevice ? 1.5 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.94;
@@ -48,24 +57,37 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color('#061028');
 scene.fog = new THREE.FogExp2('#071330', 0.032);
 
-const pmrem = new THREE.PMREMGenerator(renderer);
-const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
-scene.environment = envRT.texture;
-scene.environmentIntensity = 0.36;
-pmrem.dispose();
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+  scene.environment = envRT.texture;
+  scene.environmentIntensity = 0.36;
+  pmrem.dispose();
+} catch {
+  // Proceed gracefully without PMREM IBL on restricted mobile WebGL drivers
+}
 
 // --- Low-Angle Hero Camera ---
 const DEFAULT_CAM_POS = new THREE.Vector3(1.18, 0.48, 6.05);
 const DEFAULT_TARGET = new THREE.Vector3(0.04, 1.64, 0.0);
 
+function getResponsiveFov() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  return aspect < 0.72 ? THREE.MathUtils.clamp(42 + (0.72 - aspect) * 44, 42, 55) : 42;
+}
+
 function getHeroCamPos() {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   if (aspect >= 0.72) return DEFAULT_CAM_POS.clone();
-  const pull = THREE.MathUtils.clamp(0.75 / Math.max(aspect, 0.44), 1.0, 1.38);
-  return DEFAULT_TARGET.clone().addScaledVector(DEFAULT_CAM_POS.clone().sub(DEFAULT_TARGET), pull);
+  const pull = THREE.MathUtils.clamp(0.68 / Math.max(aspect, 0.44), 1.0, 1.15);
+  return new THREE.Vector3(
+    DEFAULT_CAM_POS.x * pull,
+    0.58,
+    DEFAULT_CAM_POS.z * pull,
+  );
 }
 
-const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
+const camera = new THREE.PerspectiveCamera(getResponsiveFov(), window.innerWidth / window.innerHeight, 0.1, 160);
 if (angleParam === 'side') {
   camera.position.set(5.95, 0.56, 1.45);
 } else {
@@ -78,26 +100,33 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 controls.enablePan = false;
 controls.minDistance = 2.6;
-controls.maxDistance = 13.0;
+controls.maxDistance = 9.2;
 controls.minPolarAngle = 0.38;
 controls.maxPolarAngle = Math.PI * 0.515;
 controls.autoRotate = isAdminMode ? (!isStillMode && angleParam !== 'side') : false;
 controls.autoRotateSpeed = 0.55;
 controls.update();
 
-// --- Postprocessing Bloom ---
-const composer = new EffectComposer(renderer);
-const renderPass = new RenderPass(scene, camera);
-composer.addPass(renderPass);
+// --- Postprocessing Bloom (with Direct-Render Fallback for Restricted Mobile GPUs) ---
+let composer = null;
+let bloomPass = null;
+try {
+  composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  composer.addPass(renderPass);
 
-const bloomPass = new UnrealBloomPass(
-  new THREE.Vector2(window.innerWidth, window.innerHeight),
-  0.54, // strength
-  0.50, // radius
-  1.15, // HDR threshold > 1.0 so snow & snowman stay crisp
-);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
+  bloomPass = new UnrealBloomPass(
+    new THREE.Vector2(window.innerWidth, window.innerHeight),
+    0.54, // strength
+    0.50, // radius
+    1.15, // HDR threshold > 1.0 so snow & snowman stay crisp
+  );
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+} catch {
+  composer = null;
+  bloomPass = null;
+}
 
 // --- Lighting ---
 const hemi = new THREE.HemisphereLight('#789be0', '#162244', 0.44);
@@ -106,7 +135,8 @@ scene.add(hemi);
 const moonKey = new THREE.DirectionalLight('#b9d2ff', 1.38);
 moonKey.position.set(-6.5, 9.5, 7.2);
 moonKey.castShadow = true;
-moonKey.shadow.mapSize.set(2048, 2048);
+const shadowRes = isCompactDevice ? 1024 : 2048;
+moonKey.shadow.mapSize.set(shadowRes, shadowRes);
 moonKey.shadow.camera.near = 1;
 moonKey.shadow.camera.far = 32;
 moonKey.shadow.camera.left = -8;
@@ -183,7 +213,7 @@ function buildSnowyNightForest() {
   for (let i = 0; i < 64; i++) {
     const ring = i < 24 ? 0 : 1;
     const baseAng = (i / (ring === 0 ? 24 : 40)) * Math.PI * 2 + rnd() * 0.18;
-    const dist = ring === 0 ? 7.6 + rnd() * 4.8 : 13.0 + rnd() * 13.0;
+    const dist = ring === 0 ? 9.8 + rnd() * 4.4 : 14.5 + rnd() * 12.0;
     const x = Math.cos(baseAng) * dist;
     const z = Math.sin(baseAng) * dist;
     const hScale = (ring === 0 ? 0.85 : 1.05) + rnd() * 0.85;
@@ -931,6 +961,7 @@ new GLTFLoader().load(
     });
 
     scene.add(model);
+    window.dispatchEvent(new CustomEvent('christmas:load-ready'));
     if (introState.active) {
       controls.autoRotate = false;
       applyIntroAtProgress(0);
@@ -978,10 +1009,21 @@ new GLTFLoader().load(
       };
     }
   },
-  undefined,
+  (xhr) => {
+    if (xhr.lengthComputable && xhr.total > 0) {
+      const pct = Math.min(99, Math.round((xhr.loaded / xhr.total) * 100));
+      if (hudStatus) hudStatus.textContent = isAdminMode ? `GLB:${pct}%` : `模型加载 ${pct}%`;
+      window.dispatchEvent(new CustomEvent('christmas:load-progress', { detail: { pct } }));
+    } else {
+      window.dispatchEvent(new CustomEvent('christmas:load-progress', { detail: { pct: null } }));
+    }
+  },
   (err) => {
     console.error('Failed to load GLB:', err);
     if (hudStatus) hudStatus.textContent = '场景加载失败，请刷新重试';
+    window.dispatchEvent(new CustomEvent('christmas:load-error', {
+      detail: { message: '圣诞树模型加载失败，请检查网络后点击重试' },
+    }));
   },
 );
 
@@ -1023,7 +1065,7 @@ function setLights(on) {
 
 function setBloom(on) {
   fxState.bloomOn = on;
-  bloomPass.enabled = on;
+  if (bloomPass) bloomPass.enabled = on;
   if (hudStatus && loadedRoot && (!introState.active || isAdminMode)) {
     hudStatus.textContent = isAdminMode
       ? (on ? 'GLB:READY · BLOOM' : 'GLB:READY · CLEAN')
@@ -1054,10 +1096,11 @@ window.addEventListener('resize', () => {
   const w = window.innerWidth;
   const h = window.innerHeight;
   camera.aspect = w / h;
+  camera.fov = getResponsiveFov();
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  composer.setSize(w, h);
-  bloomPass.setSize(w, h);
+  if (composer) composer.setSize(w, h);
+  if (bloomPass) bloomPass.setSize(w, h);
 });
 
 updateButtons();
@@ -1301,7 +1344,7 @@ renderer.setAnimationLoop(() => {
   }
   syncHeartVisuals(elapsed);
 
-  if (fxState.bloomOn) {
+  if (fxState.bloomOn && bloomPass) {
     bloomPass.strength = fxState.bloomBaseStrength + fxState.spread * 0.28 + fxState.starFocus * 0.25 + (fxState.stripProgress > 0.02 ? 0.14 : 0) + fxState.heartProgress * 0.14;
   }
 
@@ -1377,5 +1420,9 @@ renderer.setAnimationLoop(() => {
   if (wishDirty) wishGeo.attributes.position.needsUpdate = true;
 
   controls.update();
-  composer.render();
+  if (composer) {
+    composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
 });

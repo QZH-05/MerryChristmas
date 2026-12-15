@@ -8,8 +8,8 @@ import {
   createHandGestureRecognizer,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261215a';
-import { sceneFxApi } from './web.js?v=20261215a';
+} from './gesture-core.js?v=20261215b';
+import { sceneFxApi } from './web.js?v=20261215b';
 
 const USER_STRIP_JSON_PATH = './blender/gestures/hand_spiral_strip.json';
 const USER_HEART_JSON_PATH = './blender/gestures/hand_heart.json';

@@ -335,6 +335,67 @@
     body.hud-hidden .hud-dock {
       transform: translateX(-50%) translateY(8px);
     }
+
+    .scene-loader {
+      position: fixed;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 18;
+      width: min(296px, calc(100vw - 36px));
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: rgba(7, 15, 38, 0.86);
+      border: 1px solid rgba(164, 206, 255, 0.28);
+      backdrop-filter: blur(14px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    .scene-loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translate(-50%, -54%) scale(0.96);
+    }
+
+    .loader-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--hud-accent);
+      letter-spacing: 0.04em;
+    }
+
+    .loader-bar {
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .loader-bar-fill {
+      width: 12%;
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #6be5ff, #ffd972);
+      transition: width 0.22s ease;
+    }
+
+    .scene-loader.error .loader-bar {
+      display: none;
+    }
+
+    .loader-actions {
+      display: none;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-top: 2px;
+    }
   </style>
   <link rel="stylesheet" href="./responsive-hud.css?v=20261215a" />
 
@@ -346,9 +407,22 @@
     }
   }
   </script>
+  <link rel="modulepreload" href="./papercraft/vendor/three/three.core.js" />
+  <link rel="modulepreload" href="./papercraft/vendor/three/three.module.js" />
+  <link rel="modulepreload" href="./blender/web.js?v=20261215b" />
+  <link rel="modulepreload" href="./blender/gesture.js?v=20261215b" />
 </head>
 <body data-music-variant="blender">
   <canvas id="blender-canvas" aria-label="雪夜森林 3D 圣诞树互动场景"></canvas>
+
+  <div id="scene-loader" class="scene-loader" role="status" aria-live="polite">
+    <div id="loader-text" class="loader-title">✨ 正在准备雪夜森林...</div>
+    <div class="loader-bar"><div id="loader-bar-fill" class="loader-bar-fill"></div></div>
+    <div id="loader-actions" class="loader-actions">
+      <button id="btn-retry-load" class="hud-btn primary" type="button">↻ 重新加载</button>
+      <a class="hud-btn" href="./ascii.html">▤ 极速字符版</a>
+    </div>
+  </div>
 
   <header class="hud-top">
     <div class="hud-title">
@@ -424,6 +498,62 @@
   </nav>
 
   <script type="module" src="./responsive-hud.js?v=20261215a"></script>
-  <script type="module" src="./blender/gesture.js?v=20261215a"></script>
+  <script type="module">
+    const hudStatus = document.getElementById('hud-status');
+    const loader = document.getElementById('scene-loader');
+    const loaderText = document.getElementById('loader-text');
+    const loaderBar = document.getElementById('loader-bar-fill');
+    const loaderActions = document.getElementById('loader-actions');
+
+    function showLoadFailure(msg) {
+      if (hudStatus) hudStatus.textContent = '加载异常';
+      if (loader) {
+        loader.classList.remove('hidden');
+        loader.classList.add('error');
+      }
+      if (loaderText) loaderText.textContent = msg;
+      if (loaderActions) loaderActions.style.display = 'flex';
+    }
+
+    window.addEventListener('christmas:load-progress', (e) => {
+      const pct = e.detail?.pct;
+      if (loaderText) loaderText.textContent = pct != null ? `✨ 正在召唤圣诞树 ${pct}%...` : '✨ 正在召唤圣诞树...';
+      if (loaderBar && pct != null) loaderBar.style.width = `${Math.max(18, Math.min(99, pct))}%`;
+    });
+
+    let sceneReady = false;
+    const slowTimer = setTimeout(() => {
+      if (!sceneReady && loader && !loader.classList.contains('hidden')) {
+        if (loaderText) loaderText.textContent = '✨ 网络加载较慢，仍在载入中（可重试或先看字符版）';
+        if (loaderActions) loaderActions.style.display = 'flex';
+      }
+    }, 18000);
+
+    window.addEventListener('christmas:load-ready', () => {
+      sceneReady = true;
+      clearTimeout(slowTimer);
+      if (loaderBar) loaderBar.style.width = '100%';
+      if (loader) loader.classList.add('hidden');
+    });
+
+    window.addEventListener('christmas:load-error', (e) => {
+      clearTimeout(slowTimer);
+      showLoadFailure(e.detail?.message || '3D 场景加载失败，请点击重试或切换极速版本');
+    });
+
+    document.getElementById('btn-retry-load')?.addEventListener('click', () => location.reload());
+
+    (async () => {
+      try {
+        if (loaderText) loaderText.textContent = '✨ 正在加载 3D 引擎...';
+        if (loaderBar) loaderBar.style.width = '18%';
+        await import('./blender/web.js?v=20261215b');
+        await import('./blender/gesture.js?v=20261215b');
+      } catch (err) {
+        console.error('3D scene bootstrap failed:', err);
+        showLoadFailure('网络连接缓慢或浏览器暂不支持 WebGL，可重试或体验极速版');
+      }
+    })();
+  </script>
 </body>
 </html>
