@@ -16,6 +16,24 @@
   pointer-events: none;
 }
 
+.cam-select {
+  width: 100%;
+  appearance: none;
+  border: 1px solid rgba(145, 198, 255, 0.28);
+  background: rgba(7, 15, 38, 0.9);
+  color: var(--hud-text, #eef4fc);
+  font-family: inherit;
+  font-size: 11px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  outline: none;
+  cursor: pointer;
+}
+
+.cam-select:focus {
+  border-color: rgba(107, 229, 255, 0.65);
+}
+
 .hud-toggle-btn {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));

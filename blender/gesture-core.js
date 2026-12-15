@@ -59,25 +59,109 @@ async function fetchBytesWithProgress(url, onProgress) {
   return merged;
 }
 
+function isRetryableHardwareError(err) {
+  const name = err?.name || '';
+  return (
+    name === 'OverconstrainedError'
+    || name === 'ConstraintNotSatisfiedError'
+    || name === 'NotReadableError'
+    || name === 'TrackStartError'
+    || name === 'AbortError'
+  );
+}
+
+function isPermissionOrMissingError(err) {
+  const name = err?.name || '';
+  return (
+    err?.code === 'UNSUPPORTED'
+    || name === 'NotAllowedError'
+    || name === 'PermissionDeniedError'
+    || name === 'NotFoundError'
+    || name === 'DevicesNotFoundError'
+  );
+}
+
+async function tryOpenDeviceConstraints(deviceId) {
+  const withRes = { video: { deviceId: { exact: deviceId }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false };
+  try {
+    return await navigator.mediaDevices.getUserMedia(withRes);
+  } catch (err) {
+    if (err?.name === 'OverconstrainedError' || err?.name === 'ConstraintNotSatisfiedError') {
+      return await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } }, audio: false });
+    }
+    throw err;
+  }
+}
+
+export async function listVideoInputDevices() {
+  if (!navigator.mediaDevices?.enumerateDevices) return [];
+  try {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    return all.filter((d) => d.kind === 'videoinput');
+  } catch {
+    return [];
+  }
+}
+
+export async function populateCameraSelect(selectEl, activeStream = null) {
+  if (!selectEl) return;
+  const devices = await listVideoInputDevices();
+  if (devices.length <= 1) {
+    selectEl.hidden = true;
+    return;
+  }
+  const activeTrack = activeStream?.getVideoTracks?.()[0];
+  const activeDeviceId = activeTrack?.getSettings?.()?.deviceId || '';
+  selectEl.innerHTML = '';
+  devices.forEach((dev, idx) => {
+    const opt = document.createElement('option');
+    opt.value = dev.deviceId;
+    opt.textContent = dev.label || `摄像头 ${idx + 1}`;
+    if (activeDeviceId && dev.deviceId === activeDeviceId) opt.selected = true;
+    selectEl.appendChild(opt);
+  });
+  selectEl.hidden = false;
+}
+
+export function bindCameraAutoRelease(onRelease) {
+  const release = () => onRelease?.('page');
+  window.addEventListener('pagehide', release);
+  window.addEventListener('beforeunload', release);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) onRelease?.('hidden');
+  });
+}
+
 /**
  * Call getUserMedia synchronously inside the click activation before heavy WASM/model loading
- * so mobile Safari / Chrome always displays the native camera permission prompt immediately.
+ * so mobile & desktop browsers always display the native camera permission prompt immediately,
+ * and gracefully fall back across multiple video devices when Windows locks device #0.
  */
-export async function requestUserCameraStream() {
+export async function requestUserCameraStream(preferredDeviceId = '') {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     const secureHint = window.isSecureContext === false
-      ? '当前页面不是 HTTPS 安全链接，手机端请通过 https:// 访问后再开启摄像头'
+      ? '当前页面不是 HTTPS 安全链接，请通过 https:// 访问后再开启摄像头'
       : '当前浏览器不支持摄像头调用，请直接使用下方玩法卡片体验';
     const err = new Error(secureHint);
     err.code = 'UNSUPPORTED';
     throw err;
   }
 
-  const attempts = [
-    { video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false },
-    { video: { facingMode: 'user' }, audio: false },
-    { video: true, audio: false },
-  ];
+  if (preferredDeviceId) {
+    return await tryOpenDeviceConstraints(preferredDeviceId);
+  }
+
+  const isMobile = /Mobi|Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const attempts = isMobile
+    ? [
+        { video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false },
+        { video: { facingMode: 'user' }, audio: false },
+        { video: true, audio: false },
+      ]
+    : [
+        { video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false },
+        { video: true, audio: false },
+      ];
 
   let lastErr = null;
   for (let i = 0; i < attempts.length; i++) {
@@ -85,10 +169,26 @@ export async function requestUserCameraStream() {
       return await navigator.mediaDevices.getUserMedia(attempts[i]);
     } catch (err) {
       lastErr = err;
-      const recoverable = err?.name === 'OverconstrainedError' || err?.name === 'ConstraintNotSatisfiedError';
-      if (!recoverable || i === attempts.length - 1) throw err;
+      if (isPermissionOrMissingError(err) || !isRetryableHardwareError(err)) throw err;
     }
   }
+
+  // Fallback across other videoinput devices (e.g. skip Windows Hello IR / busy virtual cams)
+  const devices = await listVideoInputDevices();
+  const sorted = [...devices].sort((a, b) => {
+    const score = (d) => (/virtual|obs|ir\s*cam|infrared/i.test(d.label || '') ? 1 : 0);
+    return score(a) - score(b);
+  });
+  for (const dev of sorted) {
+    if (!dev.deviceId) continue;
+    try {
+      return await tryOpenDeviceConstraints(dev.deviceId);
+    } catch (err) {
+      lastErr = err;
+      if (isPermissionOrMissingError(err)) throw err;
+    }
+  }
+
   throw lastErr;
 }
 
@@ -96,13 +196,13 @@ export function describeCameraError(err) {
   if (err?.code === 'UNSUPPORTED') return err.message;
   const name = err?.name || '';
   if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-    return '未获得摄像头权限 · 请在浏览器地址栏/设置中允许访问相机后重试';
+    return '未获得摄像头权限 · 请在浏览器地址栏/设置中允许访问相机后点击重新加载并重试';
   }
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
     return '未检测到可用摄像头设备';
   }
   if (name === 'NotReadableError' || name === 'TrackStartError') {
-    return '摄像头正被其他应用占用，请关闭后重试';
+    return '摄像头正被其他标签页（如另一个开启着摄像头的页面）或软件（腾讯会议/微信/OBS等）占用，请关闭后重试';
   }
   return `无法开启摄像头（${err?.message || name || 'Blocked'}）`;
 }

@@ -357,7 +357,7 @@
       transform: translateX(-50%) translateY(8px);
     }
   </style>
-  <link rel="stylesheet" href="./responsive-hud.css?v=20261215c" />
+  <link rel="stylesheet" href="./responsive-hud.css?v=20261215d" />
 
   <script type="importmap">
   {
@@ -402,6 +402,7 @@
         <button id="btn-cam-start" class="dbg-btn" type="button">📷 开启摄像头</button>
         <button id="btn-cam-stop" class="dbg-btn" type="button" disabled>⏹ 关闭</button>
       </div>
+      <select id="cam-device-select" class="cam-select" hidden aria-label="选择摄像头设备"></select>
       <div id="gesture-cam-notice" class="cam-notice">管理员测试台：支持本地 MediaPipe 摄像头（食指顺时针画圈加/关灯带），也可用 [1-9] 与 JSON 回放调试。</div>
     </div>
 
@@ -499,6 +500,6 @@
   </nav>
 
   <script type="module" src="./responsive-hud.js?v=20261215a"></script>
-  <script type="module" src="./blender/admin.js?v=20261215c"></script>
+  <script type="module" src="./blender/admin.js?v=20261215d"></script>
 </body>
 </html>

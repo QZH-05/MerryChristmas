@@ -7,9 +7,11 @@ import {
   requestUserCameraStream,
   describeCameraError,
   formatGestureLoaderStatus,
+  populateCameraSelect,
+  bindCameraAutoRelease,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261215c';
+} from './gesture-core.js?v=20261215d';
 import { sceneFxApi } from './web.js?v=20261215b';
 
 const GESTURE_LABELS = {
@@ -28,6 +30,7 @@ const btnDrawerClose = document.getElementById('btn-drawer-close');
 const btnCamStart = document.getElementById('btn-cam-start');
 const btnCamStop = document.getElementById('btn-cam-stop');
 const camNotice = document.getElementById('gesture-cam-notice');
+const camSelect = document.getElementById('cam-device-select');
 const activePill = document.getElementById('gesture-active-pill');
 const videoEl = document.getElementById('gesture-video');
 const guideButtons = Array.from(document.querySelectorAll('[data-guide-gesture]'));
@@ -85,18 +88,19 @@ async function ensureRecognizer() {
 }
 
 // --- Webcam Start / Stop Toggle (Camera Permission First inside User Gesture!) ---
-async function startWebcam() {
+async function startWebcam(preferredDeviceId = '') {
   if (webcamRunning) return;
   if (btnCamStart) btnCamStart.disabled = true;
   if (camNotice) camNotice.textContent = '请在浏览器弹窗中允许开启摄像头...';
 
   let stream = null;
   try {
-    stream = await requestUserCameraStream();
+    stream = await requestUserCameraStream(preferredDeviceId || camSelect?.value || '');
   } catch (err) {
     if (btnCamStart) btnCamStart.disabled = false;
     if (btnCamStop) btnCamStop.disabled = true;
     if (camNotice) camNotice.textContent = describeCameraError(err);
+    populateCameraSelect(camSelect, null).catch(() => {});
     return;
   }
 
@@ -104,6 +108,7 @@ async function startWebcam() {
   webcamRunning = true;
   handRotationTracker.arm(sceneFxApi.getState().targetStripProgress);
   if (btnCamStop) btnCamStop.disabled = false;
+  populateCameraSelect(camSelect, stream).catch(() => {});
 
   if (videoEl) {
     videoEl.srcObject = stream;
@@ -128,7 +133,8 @@ async function startWebcam() {
   updateFeedbackUI();
 }
 
-function stopWebcam() {
+function stopWebcam(reason = '') {
+  const wasRunning = webcamRunning;
   webcamRunning = false;
   if (webcamStream) {
     for (const tr of webcamStream.getTracks()) tr.stop();
@@ -144,14 +150,25 @@ function stopWebcam() {
   heartEdgeFired = false;
   sceneFxApi.setHandSteering({ active: false });
   handRotationTracker.arm(sceneFxApi.getState().targetStripProgress);
-  if (camNotice) camNotice.textContent = '摄像头已关闭 · 可重新开启，或直接点击下方指南卡片触发特效。';
+  if (camNotice) {
+    camNotice.textContent = reason === 'hidden' && wasRunning
+      ? '已切换页面并自动释放摄像头，避免占用；点击「开启摄像头」可恢复。'
+      : '摄像头已关闭 · 可重新开启，或直接点击下方指南卡片触发特效。';
+  }
   if (btnCamStart) btnCamStart.disabled = false;
   if (btnCamStop) btnCamStop.disabled = true;
   updateFeedbackUI();
 }
 
-btnCamStart?.addEventListener('click', startWebcam);
-btnCamStop?.addEventListener('click', stopWebcam);
+btnCamStart?.addEventListener('click', () => startWebcam());
+btnCamStop?.addEventListener('click', () => stopWebcam('manual'));
+camSelect?.addEventListener('change', () => {
+  if (webcamRunning) stopWebcam('switch');
+  startWebcam(camSelect.value);
+});
+bindCameraAutoRelease((reason) => {
+  if (webcamRunning) stopWebcam(reason);
+});
 
 function updateFeedbackUI() {
   const fxState = sceneFxApi.getState();

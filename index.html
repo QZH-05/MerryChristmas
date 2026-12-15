@@ -397,7 +397,7 @@
       margin-top: 2px;
     }
   </style>
-  <link rel="stylesheet" href="./responsive-hud.css?v=20261215c" />
+  <link rel="stylesheet" href="./responsive-hud.css?v=20261215d" />
 
   <script type="importmap">
   {
@@ -410,7 +410,7 @@
   <link rel="modulepreload" href="./papercraft/vendor/three/three.core.js" />
   <link rel="modulepreload" href="./papercraft/vendor/three/three.module.js" />
   <link rel="modulepreload" href="./blender/web.js?v=20261215b" />
-  <link rel="modulepreload" href="./blender/gesture.js?v=20261215c" />
+  <link rel="modulepreload" href="./blender/gesture.js?v=20261215d" />
 </head>
 <body data-music-variant="blender">
   <canvas id="blender-canvas" aria-label="雪夜森林 3D 圣诞树互动场景"></canvas>
@@ -447,6 +447,7 @@
         <button id="btn-cam-start" class="cam-btn primary" type="button">📷 开启摄像头</button>
         <button id="btn-cam-stop" class="cam-btn" type="button" disabled>⏹ 关闭摄像头</button>
       </div>
+      <select id="cam-device-select" class="cam-select" hidden aria-label="选择摄像头设备"></select>
       <div id="gesture-cam-notice" class="cam-notice">开启摄像头后可对着镜头比手势；画面仅在本地识别，不上传服务器。</div>
       <div id="gesture-active-pill" class="gesture-pill">✨ 当前效果：自然微旋</div>
     </div>
@@ -548,7 +549,7 @@
         if (loaderText) loaderText.textContent = '✨ 正在加载 3D 引擎...';
         if (loaderBar) loaderBar.style.width = '18%';
         await import('./blender/web.js?v=20261215b');
-        await import('./blender/gesture.js?v=20261215c');
+        await import('./blender/gesture.js?v=20261215d');
       } catch (err) {
         console.error('3D scene bootstrap failed:', err);
         showLoadFailure('网络连接缓慢或浏览器暂不支持 WebGL，可重试或体验极速版');
