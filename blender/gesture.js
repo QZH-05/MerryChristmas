@@ -11,7 +11,7 @@ import {
   bindCameraAutoRelease,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261215d';
+} from './gesture-core.js?v=20261215f';
 import { sceneFxApi } from './web.js?v=20261215b';
 
 const GESTURE_LABELS = {

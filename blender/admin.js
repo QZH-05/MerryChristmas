@@ -13,7 +13,7 @@ import {
   bindCameraAutoRelease,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261215d';
+} from './gesture-core.js?v=20261215f';
 import { sceneFxApi } from './web.js?v=20261215b';
 
 const USER_STRIP_JSON_PATH = './blender/gestures/hand_spiral_strip.json';

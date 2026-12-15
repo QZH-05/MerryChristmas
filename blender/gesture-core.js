@@ -3,8 +3,14 @@
 //                           Half-Heart C-Pose & Spiral Motion Tracker
 // ===============================================================================================================
 
-export const WASM_BASE = './blender/vendor/mediapipe/wasm';
-export const MODEL_PATH = './blender/vendor/mediapipe/gesture_recognizer.task';
+export const RELATIVE_MEDIAPIPE = './blender/vendor/mediapipe';
+export const JSDELIVR_MEDIAPIPE = 'https://cdn.jsdelivr.net/gh/QZH-05/MerryChristmas@main/blender/vendor/mediapipe';
+export const WASM_BASE = `${RELATIVE_MEDIAPIPE}/wasm`;
+export const MODEL_PATH = `${RELATIVE_MEDIAPIPE}/gesture_recognizer.task`;
+
+const CHUNK_BYTES = 1536 * 1024; // 1.5 MB slices avoid mobile HTTP/2 stream resets
+const binaryCache = new Map();
+const blobUrlCache = new Map();
 
 // MediaPipe 21-landmark hand bone topology
 export const HAND_CONNECTIONS = [
@@ -16,6 +22,31 @@ export const HAND_CONNECTIONS = [
   [5, 9], [9, 13], [13, 17],            // Palm arch
 ];
 
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function isLocalHostname() {
+  const h = globalThis.location?.hostname || '';
+  return !h || /^(localhost|127\.0\.0\.1|\[::1\]|192\.168\.|10\.|172\.)/.test(h);
+}
+
+function getMediaPipeCandidates(subPath) {
+  const localUrl = `${RELATIVE_MEDIAPIPE}/${subPath}`;
+  if (isLocalHostname()) return [localUrl];
+  return [`${JSDELIVR_MEDIAPIPE}/${subPath}`, localUrl];
+}
+
+function mergeByteChunks(chunks, totalLength) {
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const c of chunks) {
+    merged.set(c, offset);
+    offset += c.byteLength;
+  }
+  return merged;
+}
+
 function withTimeout(promise, ms, msg) {
   let timer;
   return Promise.race([
@@ -26,37 +57,148 @@ function withTimeout(promise, ms, msg) {
   ]);
 }
 
-async function fetchBytesWithProgress(url, onProgress) {
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const total = Number(resp.headers.get('content-length')) || 0;
-  if (!resp.body || typeof resp.body.getReader !== 'function') {
-    const buf = new Uint8Array(await resp.arrayBuffer());
-    onProgress?.(100, buf.byteLength, buf.byteLength);
-    return buf;
+async function fetchStreamBytes(url, expectedBytes, onProgress) {
+  const ctrl = new AbortController();
+  let stallTimer = setTimeout(() => ctrl.abort(new Error('Network connect timeout')), 9000);
+  const bumpStall = (ms = 12000) => {
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => ctrl.abort(new Error('Network stream stalled')), ms);
+  };
+
+  try {
+    const resp = await fetch(url, { signal: ctrl.signal });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const total = Number(resp.headers.get('content-length')) || expectedBytes || 0;
+    if (!resp.body || typeof resp.body.getReader !== 'function') {
+      bumpStall(20000);
+      const buf = new Uint8Array(await resp.arrayBuffer());
+      onProgress?.(100, buf.byteLength, buf.byteLength);
+      return buf;
+    }
+
+    const reader = resp.body.getReader();
+    const chunks = [];
+    let loaded = 0;
+    bumpStall(12000);
+    while (true) {
+      let step;
+      try {
+        step = await withTimeout(reader.read(), 12000, 'Network stream stalled');
+      } catch (err) {
+        ctrl.abort(err);
+        try { reader.cancel?.(); } catch {}
+        throw err;
+      }
+      bumpStall(12000);
+      if (step.done) break;
+      if (step.value) {
+        chunks.push(step.value);
+        loaded += step.value.byteLength;
+        const pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : null;
+        onProgress?.(pct, loaded, total);
+      }
+    }
+    const merged = mergeByteChunks(chunks, loaded);
+    onProgress?.(100, loaded, total || loaded);
+    return merged;
+  } finally {
+    clearTimeout(stallTimer);
+  }
+}
+
+async function fetchChunkedByRange(url, expectedBytes, onProgress) {
+  let total = expectedBytes || 0;
+  if (!total) {
+    try {
+      const head = await fetch(url, { method: 'HEAD' });
+      total = Number(head.headers.get('content-length')) || 0;
+    } catch {}
+  }
+  if (!total) return await fetchStreamBytes(url, 0, onProgress);
+
+  const chunks = [];
+  let offset = 0;
+  while (offset < total) {
+    const end = Math.min(total - 1, offset + CHUNK_BYTES - 1);
+    let sliceBytes = null;
+    let lastErr = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(new Error('Chunk timeout')), 18000);
+      try {
+        const resp = await fetch(url, {
+          headers: { Range: `bytes=${offset}-${end}` },
+          signal: ctrl.signal,
+        });
+        if (resp.status === 200) {
+          const full = new Uint8Array(await resp.arrayBuffer());
+          onProgress?.(100, full.byteLength, full.byteLength);
+          return full;
+        }
+        if (resp.status !== 206) throw new Error(`HTTP ${resp.status}`);
+        const buf = new Uint8Array(await resp.arrayBuffer());
+        if (!buf.byteLength) throw new Error('Empty range chunk');
+        sliceBytes = buf;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (attempt < 3) await sleep(250 * (attempt + 1));
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (!sliceBytes) throw lastErr || new Error('Chunk download failed');
+    chunks.push(sliceBytes);
+    offset += sliceBytes.byteLength;
+    const pct = Math.min(99, Math.round((offset / total) * 100));
+    onProgress?.(pct, offset, total);
   }
 
-  const reader = resp.body.getReader();
-  const chunks = [];
-  let loaded = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value) {
-      chunks.push(value);
-      loaded += value.byteLength;
-      const pct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : null;
-      onProgress?.(pct, loaded, total);
+  const merged = mergeByteChunks(chunks, offset);
+  onProgress?.(100, offset, total);
+  return merged;
+}
+
+export async function downloadBinaryResilient({ subPath, expectedBytes = 0, onProgress }) {
+  if (binaryCache.has(subPath)) {
+    const cached = binaryCache.get(subPath);
+    onProgress?.(100, cached.byteLength, cached.byteLength);
+    return cached;
+  }
+
+  const candidates = getMediaPipeCandidates(subPath);
+  const localUrl = `${RELATIVE_MEDIAPIPE}/${subPath}`;
+  let lastErr = null;
+
+  for (const url of candidates) {
+    try {
+      const bytes = await fetchStreamBytes(url, expectedBytes, onProgress);
+      if (expectedBytes && bytes.byteLength < expectedBytes * 0.5) {
+        throw new Error(`Truncated payload (${bytes.byteLength}/${expectedBytes})`);
+      }
+      binaryCache.set(subPath, bytes);
+      return bytes;
+    } catch (err) {
+      lastErr = err;
     }
   }
-  const merged = new Uint8Array(loaded);
-  let offset = 0;
-  for (const c of chunks) {
-    merged.set(c, offset);
-    offset += c.byteLength;
+
+  // Final mobile resilience pass: small 1.5 MB Range slices with per-slice retries
+  try {
+    const bytes = await fetchChunkedByRange(localUrl, expectedBytes, onProgress);
+    binaryCache.set(subPath, bytes);
+    return bytes;
+  } catch (err) {
+    throw err || lastErr || new Error('Network error');
   }
-  onProgress?.(100, loaded, total || loaded);
-  return merged;
+}
+
+export async function getBlobUrlForAsset({ subPath, mimeType, expectedBytes, onProgress }) {
+  if (blobUrlCache.has(subPath)) return blobUrlCache.get(subPath);
+  const bytes = await downloadBinaryResilient({ subPath, expectedBytes, onProgress });
+  const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mimeType }));
+  blobUrlCache.set(subPath, blobUrl);
+  return blobUrl;
 }
 
 function isRetryableHardwareError(err) {
@@ -210,7 +352,11 @@ export function describeCameraError(err) {
 export function formatGestureLoaderStatus(info, prefix = '摄像头已开启') {
   if (!info) return `${prefix} · 正在准备手势识别...`;
   if (info.phase === 'bundle') return `${prefix} · 正在加载手势识别核心...`;
-  if (info.phase === 'wasm') return `${prefix} · 正在加载 WASM 运行环境...`;
+  if (info.phase === 'wasm') {
+    const pct = info.pct != null ? ` ${info.pct}%` : '';
+    const mb = info.total > 0 ? ` (${(info.loaded / 1048576).toFixed(1)}/${(info.total / 1048576).toFixed(1)} MB)` : '';
+    return `${prefix} · 正在载入识别核心${pct}${mb}`;
+  }
   if (info.phase === 'model') {
     const pct = info.pct != null ? `${info.pct}%` : '...';
     const mb = info.total > 0 ? ` (${(info.loaded / 1048576).toFixed(1)}/${(info.total / 1048576).toFixed(1)} MB)` : '';
@@ -220,25 +366,53 @@ export function formatGestureLoaderStatus(info, prefix = '摄像头已开启') {
   return `${prefix} · 正在准备...`;
 }
 
+async function importVisionBundleResilient() {
+  try {
+    return await import('./vendor/mediapipe/vision_bundle.js');
+  } catch (localErr) {
+    if (isLocalHostname()) throw localErr;
+    return await import(`${JSDELIVR_MEDIAPIPE}/vision_bundle.js`);
+  }
+}
+
 export async function createHandGestureRecognizer(onStatus) {
   onStatus?.({ phase: 'bundle' });
-  const { FilesetResolver, GestureRecognizer } = await withTimeout(
-    import('./vendor/mediapipe/vision_bundle.js'),
-    20000,
+  const { GestureRecognizer } = await withTimeout(
+    importVisionBundleResilient(),
+    25000,
     '手势脚本加载超时',
   );
 
-  onStatus?.({ phase: 'wasm' });
-  const vision = await withTimeout(
-    FilesetResolver.forVisionTasks(WASM_BASE),
-    15000,
-    'WASM 环境准备超时',
-  );
+  onStatus?.({ phase: 'wasm', pct: 0, loaded: 0, total: 0 });
+  const [wasmLoaderPath, wasmBinaryPath] = await Promise.all([
+    withTimeout(
+      getBlobUrlForAsset({
+        subPath: 'wasm/vision_wasm_internal.js',
+        mimeType: 'application/javascript',
+        expectedBytes: 336883,
+      }),
+      30000,
+      'WASM 引导脚本超时',
+    ),
+    withTimeout(
+      getBlobUrlForAsset({
+        subPath: 'wasm/vision_wasm_internal.wasm',
+        mimeType: 'application/wasm',
+        expectedBytes: 14754812,
+        onProgress: (pct, loaded, total) => onStatus?.({ phase: 'wasm', pct, loaded, total }),
+      }),
+      90000,
+      '识别核心下载超时，请检查网络',
+    ),
+  ]);
+  const vision = { wasmLoaderPath, wasmBinaryPath };
 
   onStatus?.({ phase: 'model', pct: 0, loaded: 0, total: 0 });
   const modelBytes = await withTimeout(
-    fetchBytesWithProgress(MODEL_PATH, (pct, loaded, total) => {
-      onStatus?.({ phase: 'model', pct, loaded, total });
+    downloadBinaryResilient({
+      subPath: 'gesture_recognizer.task',
+      expectedBytes: 8373440,
+      onProgress: (pct, loaded, total) => onStatus?.({ phase: 'model', pct, loaded, total }),
     }),
     60000,
     '手势模型下载超时，请检查网络',
@@ -247,7 +421,6 @@ export async function createHandGestureRecognizer(onStatus) {
   onStatus?.({ phase: 'init' });
   const isMobile = /Mobi|Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || window.innerWidth <= 780;
 
-  // Mobile browsers often share limited WebGL2 contexts with Three.js; prefer CPU cleanly on mobile
   if (!isMobile) {
     try {
       return await withTimeout(
@@ -266,7 +439,7 @@ export async function createHandGestureRecognizer(onStatus) {
 
   return await withTimeout(
     GestureRecognizer.createFromOptions(vision, {
-      baseOptions: { modelAssetBuffer: modelBytes, delegate: 'CPU' },
+      baseOptions: { modelAssetBuffer: modelBytes.slice(), delegate: 'CPU' },
       runningMode: 'VIDEO',
       numHands: 1,
     }),

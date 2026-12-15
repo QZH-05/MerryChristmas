@@ -410,7 +410,7 @@
   <link rel="modulepreload" href="./papercraft/vendor/three/three.core.js" />
   <link rel="modulepreload" href="./papercraft/vendor/three/three.module.js" />
   <link rel="modulepreload" href="./blender/web.js?v=20261215b" />
-  <link rel="modulepreload" href="./blender/gesture.js?v=20261215d" />
+  <link rel="modulepreload" href="./blender/gesture.js?v=20261215f" />
 </head>
 <body data-music-variant="blender">
   <canvas id="blender-canvas" aria-label="雪夜森林 3D 圣诞树互动场景"></canvas>
@@ -549,7 +549,7 @@
         if (loaderText) loaderText.textContent = '✨ 正在加载 3D 引擎...';
         if (loaderBar) loaderBar.style.width = '18%';
         await import('./blender/web.js?v=20261215b');
-        await import('./blender/gesture.js?v=20261215d');
+        await import('./blender/gesture.js?v=20261215f');
       } catch (err) {
         console.error('3D scene bootstrap failed:', err);
         showLoadFailure('网络连接缓慢或浏览器暂不支持 WebGL，可重试或体验极速版');
