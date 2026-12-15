@@ -16,19 +16,72 @@ function initResponsiveHud() {
     document.body.appendChild(toggleBtn);
   }
 
+  let fsLinkedToHud = false;
+
+  function getFullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function enterFullscreenForHud() {
+    const root = document.documentElement;
+    const req = root?.requestFullscreen || root?.webkitRequestFullscreen;
+    if (!req || getFullscreenElement()) return;
+    try {
+      const p = req.call(root);
+      if (p && typeof p.then === 'function') {
+        p.then(() => { fsLinkedToHud = true; }).catch(() => { fsLinkedToHud = false; });
+      } else {
+        fsLinkedToHud = true;
+      }
+    } catch {
+      fsLinkedToHud = false;
+    }
+  }
+
+  function exitFullscreenForHud() {
+    fsLinkedToHud = false;
+    const fsEl = getFullscreenElement();
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!fsEl || !exit) return;
+    try {
+      const p = exit.call(document);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {}
+  }
+
   function syncHudToggleUI() {
     const hidden = document.body.classList.contains('hud-hidden');
     toggleBtn.innerHTML = hidden ? EYE_OPEN_SVG : EYE_CLOSED_SVG;
-    toggleBtn.title = hidden ? '显示界面 (H)' : '隐藏界面 (H)';
-    toggleBtn.setAttribute('aria-label', hidden ? '显示界面' : '隐藏界面');
+    toggleBtn.title = hidden ? '退出全屏并显示界面 (H)' : '隐藏界面并全屏展示 (H)';
+    toggleBtn.setAttribute('aria-label', hidden ? '退出全屏并显示界面' : '隐藏界面并全屏展示');
     toggleBtn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
     if (hidden) closeMorePopover();
   }
 
-  function toggleHudHidden() {
-    document.body.classList.toggle('hud-hidden');
+  function toggleHudHidden(forceHidden) {
+    const next = typeof forceHidden === 'boolean'
+      ? forceHidden
+      : !document.body.classList.contains('hud-hidden');
+    document.body.classList.toggle('hud-hidden', next);
+    if (next) {
+      enterFullscreenForHud();
+    } else {
+      exitFullscreenForHud();
+    }
     syncHudToggleUI();
   }
+
+  const onFsChange = () => {
+    if (!getFullscreenElement() && fsLinkedToHud) {
+      fsLinkedToHud = false;
+      if (document.body.classList.contains('hud-hidden')) {
+        document.body.classList.remove('hud-hidden');
+        syncHudToggleUI();
+      }
+    }
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
 
   toggleBtn.addEventListener('click', (e) => {
     e.stopPropagation();
