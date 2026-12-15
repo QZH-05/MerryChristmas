@@ -8,8 +8,8 @@ import {
   createHandGestureRecognizer,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261214h';
-import { sceneFxApi } from './web.js?v=20261214h';
+} from './gesture-core.js?v=20261215a';
+import { sceneFxApi } from './web.js?v=20261215a';
 
 const USER_STRIP_JSON_PATH = './blender/gestures/hand_spiral_strip.json';
 const USER_HEART_JSON_PATH = './blender/gestures/hand_heart.json';
@@ -234,9 +234,7 @@ let heartEdgeFired = false;
 
 // --- Drawer Open / Close ---
 const params = new URLSearchParams(location.search);
-if (params.get('panel') === 'closed' && drawer) {
-  toggleDrawer(false);
-}
+const isMobileViewport = window.matchMedia('(max-width: 780px)').matches;
 
 function toggleDrawer(force) {
   if (!drawer) return;
@@ -250,6 +248,10 @@ function toggleDrawer(force) {
       if (camNotice) camNotice.textContent = `MediaPipe 初始化降级 (${err.message || err}) · 键盘与 JSON 调试可用`;
     });
   }
+}
+
+if ((params.get('panel') === 'closed' || (isMobileViewport && params.get('panel') !== 'open')) && drawer) {
+  toggleDrawer(false);
 }
 
 btnPanelToggle?.addEventListener('click', () => toggleDrawer());

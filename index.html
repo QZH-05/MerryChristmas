@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Merry Christmas · 雪夜森林圣诞树</title>
   <link rel="icon" href="data:,">
   <style>
@@ -90,14 +90,6 @@
       border: 1px solid var(--hud-border);
       backdrop-filter: blur(12px);
       transition: opacity 0.25s ease, transform 0.25s ease;
-    }
-
-    @media (max-width: 780px) {
-      .hud-dock {
-        flex-wrap: wrap;
-        max-width: calc(100vw - 24px);
-        border-radius: 16px;
-      }
     }
 
     .hud-btn {
@@ -344,6 +336,7 @@
       transform: translateX(-50%) translateY(8px);
     }
   </style>
+  <link rel="stylesheet" href="./responsive-hud.css?v=20261215a" />
 
   <script type="importmap">
   {
@@ -363,7 +356,8 @@
       <span id="hud-status">准备中...</span>
     </div>
     <div class="hud-meta">
-      <span>拖拽旋转 · 滚轮缩放 · 支持摄像头隔空手势 · [H] 隐藏界面</span>
+      <span class="meta-desktop">拖拽旋转 · 滚轮缩放 · 支持摄像头隔空手势 · [H] 隐藏界面</span>
+      <span class="meta-mobile">单指旋转 · 双指缩放 · 右上角可隐藏界面</span>
     </div>
   </header>
 
@@ -419,23 +413,17 @@
 
   <nav class="hud-dock" aria-label="3D 圣诞树控制栏">
     <button id="btn-replay" class="hud-btn primary" type="button" title="快捷键 R">↻ 重播入场</button>
-    <button id="btn-reset" class="hud-btn" type="button" title="重置视角">⌖ 重置视角</button>
-    <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停旋转</button>
-    <button id="btn-bloom" class="hud-btn" type="button" title="快捷键 B">✧ 辉光:开</button>
-    <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
+    <button id="btn-reset" class="hud-btn" type="button" data-mobile-secondary title="重置视角">⌖ 重置视角</button>
+    <button id="btn-spin" class="hud-btn" type="button" data-mobile-secondary title="快捷键 Space">⏸ 暂停旋转</button>
+    <button id="btn-bloom" class="hud-btn" type="button" data-mobile-secondary title="快捷键 B">✧ 辉光:开</button>
+    <button id="btn-lights" class="hud-btn" type="button" data-mobile-secondary title="快捷键 L">✦ 彩灯:开</button>
     <button id="btn-music" class="hud-btn" type="button" title="快捷键 M">♫ 音乐:待播放</button>
     <button id="btn-gesture-panel" class="hud-btn cyan" type="button" title="快捷键 G">✋ 隔空手势</button>
-    <a class="hud-btn" href="./ascii.html" title="切换至 ASCII 版本">▤ ASCII 版</a>
-    <a class="hud-btn" href="./papercraft.html" title="切换至 Papercraft 纸艺版">❖ 纸艺版</a>
+    <a class="hud-btn" href="./ascii.html" data-mobile-secondary title="切换至 ASCII 版本">▤ ASCII 版</a>
+    <a class="hud-btn" href="./papercraft.html" data-mobile-secondary title="切换至 Papercraft 纸艺版">❖ 纸艺版</a>
   </nav>
 
-  <script>
-    window.addEventListener('keydown', (e) => {
-      if ((e.key === 'h' || e.key === 'H') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
-        document.body.classList.toggle('hud-hidden');
-      }
-    });
-  </script>
-  <script type="module" src="./blender/gesture.js?v=20261214h"></script>
+  <script type="module" src="./responsive-hud.js?v=20261215a"></script>
+  <script type="module" src="./blender/gesture.js?v=20261215a"></script>
 </body>
 </html>

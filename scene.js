@@ -496,7 +496,7 @@
     const pz3 = ry * sp + rz * cp;
     const dist = 6.2;
     const vz = dist - pz3;
-    const f = H / (2 * Math.tan(0.35));
+    const f = Math.min(H, W * 1.45) / (2 * Math.tan(0.35));
     out[0] = W * 0.5 + (rx * f) / vz;
     out[1] = H * 0.56 - (py3 * f) / vz;
     out[2] = -vz; // bigger = closer

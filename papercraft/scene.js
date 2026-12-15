@@ -19,7 +19,7 @@ import {
 } from './lib/paperkit-3d.js';
 import { FixedClock } from './lib/paper-motion.js';
 import { createLife } from './lib/paper-life.js';
-import { getPageMusic } from '../christmas-music.js?v=20261214g';
+import { getPageMusic } from '../christmas-music.js?v=20261215a';
 import {
   GIFT_SPECS,
   buildSnowStage,
@@ -201,10 +201,14 @@ function updateCameraProjection(w, h) {
 }
 
 function updateCameraPosition() {
+  const portraitScale = camera.aspect < 0.72
+    ? THREE.MathUtils.clamp(0.74 / Math.max(camera.aspect, 0.44), 1.0, 1.48)
+    : 1.0;
+  const effectiveDist = camDist * portraitScale;
   camera.position.set(
     0,
-    CAM_TARGET_Y + camDist * Math.sin(CAM_PITCH),
-    camDist * Math.cos(CAM_PITCH),
+    CAM_TARGET_Y + effectiveDist * Math.sin(CAM_PITCH),
+    effectiveDist * Math.cos(CAM_PITCH),
   );
   camera.lookAt(camTarget);
 }
@@ -351,36 +355,80 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
-// Pointer drag orbit + wheel zoom + click-canvas replay when clicking lightly without drag
+// Pointer drag orbit + wheel / two-finger pinch zoom + light tap replay
+const activePointers = new Map();
 let isDragging = false;
 let dragMoved = false;
+let wasMultiTouch = false;
 let dragStartX = 0;
 let dragStartYaw = 0;
+let pinchStartDist = 0;
+let pinchStartTargetDist = CAM_DIST_DEFAULT;
+
+function getPinchDistance() {
+  const pts = Array.from(activePointers.values());
+  if (pts.length < 2) return 0;
+  return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+}
 
 canvas.addEventListener('pointerdown', (e) => {
-  isDragging = true;
-  dragMoved = false;
-  dragStartX = e.clientX;
-  dragStartYaw = dragYawTarget;
-  canvas.setPointerCapture(e.pointerId);
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  if (activePointers.size === 1) {
+    isDragging = true;
+    dragMoved = false;
+    wasMultiTouch = false;
+    dragStartX = e.clientX;
+    dragStartYaw = dragYawTarget;
+  } else if (activePointers.size === 2) {
+    isDragging = false;
+    wasMultiTouch = true;
+    pinchStartDist = Math.max(12, getPinchDistance());
+    pinchStartTargetDist = targetDist;
+  }
 });
 
 canvas.addEventListener('pointermove', (e) => {
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (activePointers.size >= 2) {
+    const currDist = getPinchDistance();
+    if (currDist > 0 && pinchStartDist > 0) {
+      targetDist = THREE.MathUtils.clamp(pinchStartTargetDist * (pinchStartDist / currDist), 16, 36);
+    }
+    return;
+  }
   if (!isDragging) return;
   const dx = e.clientX - dragStartX;
   if (Math.abs(dx) > 5) dragMoved = true;
   dragYawTarget = THREE.MathUtils.clamp(dragStartYaw + dx * 0.0052, -Math.PI, Math.PI);
 });
 
-canvas.addEventListener('pointerup', (e) => {
-  if (!isDragging) return;
-  isDragging = false;
-  if (!dragMoved) {
-    isPaused = false;
-    restartPopup();
+function handlePointerEnd(e) {
+  if (!activePointers.has(e.pointerId)) return;
+  activePointers.delete(e.pointerId);
+  try { canvas.releasePointerCapture(e.pointerId); } catch {}
+  if (activePointers.size === 1) {
+    const remaining = Array.from(activePointers.values())[0];
+    isDragging = true;
+    dragStartX = remaining.x;
+    dragStartYaw = dragYawTarget;
+    dragMoved = true;
+    return;
   }
-  canvas.releasePointerCapture(e.pointerId);
-});
+  if (activePointers.size === 0) {
+    const tapReplay = isDragging && !dragMoved && !wasMultiTouch;
+    isDragging = false;
+    wasMultiTouch = false;
+    if (tapReplay) {
+      isPaused = false;
+      restartPopup();
+    }
+  }
+}
+
+canvas.addEventListener('pointerup', handlePointerEnd);
+canvas.addEventListener('pointercancel', handlePointerEnd);
 
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();

@@ -1,0 +1,217 @@
+/* ===============================================================================================================
+ * responsive-hud.css — Shared Mobile-Friendly HUD, Clean-View Toggle (Touch [H]), "More" Sheet & Bottom Drawer
+ * =============================================================================================================== */
+
+.meta-mobile {
+  display: none;
+}
+
+.hud-toggle-btn {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+  z-index: 30;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--hud-border, rgba(164, 206, 255, 0.24));
+  background: var(--hud-bg, rgba(7, 15, 38, 0.78));
+  color: var(--hud-text, #eef4fc);
+  backdrop-filter: blur(12px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: opacity 0.22s ease, background 0.18s ease, border-color 0.18s ease, transform 0.16s ease;
+}
+
+.hud-toggle-btn:hover {
+  background: rgba(255, 217, 114, 0.16);
+  border-color: rgba(255, 217, 114, 0.5);
+  color: #ffffff;
+}
+
+.hud-toggle-btn:active {
+  transform: scale(0.94);
+}
+
+.hud-toggle-btn svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+
+body.hud-hidden .hud-toggle-btn {
+  opacity: 0.42;
+}
+
+body.hud-hidden .hud-toggle-btn:hover,
+body.hud-hidden .hud-toggle-btn:active {
+  opacity: 0.92;
+}
+
+.hud-more-btn {
+  display: none;
+}
+
+.hud-more-popover {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px);
+  z-index: 26;
+  width: min(328px, calc(100vw - 20px));
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(6, 13, 34, 0.9);
+  border: 1px solid var(--hud-border, rgba(164, 206, 255, 0.24));
+  backdrop-filter: blur(16px);
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%) translateY(10px) scale(0.97);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.hud-hidden .hud-more-popover {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+@media (min-width: 781px) {
+  .gesture-drawer {
+    top: 56px !important;
+    max-height: calc(100vh - 134px) !important;
+  }
+}
+
+@media (max-width: 780px) {
+  .meta-desktop {
+    display: none;
+  }
+
+  .meta-mobile {
+    display: inline;
+  }
+
+  .hud-top {
+    top: max(10px, env(safe-area-inset-top));
+    left: 10px;
+    right: 54px;
+    max-width: calc(100vw - 64px);
+    padding: 6px 10px;
+    font-size: 10.5px;
+    line-height: 1.4;
+  }
+
+  .hud-title {
+    flex-wrap: wrap;
+    gap: 4px 7px;
+  }
+
+  /* Push gesture drawer smoothly to top on mobile when opened? No — bottom sheet keeps upper 55% tree completely visible! */
+  .hud-dock {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 5px;
+    padding: 5px 6px;
+    border-radius: 999px;
+  }
+
+  .hud-dock::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.hud-hidden .hud-dock {
+    transform: translateX(-50%) translateY(8px);
+  }
+
+  .hud-dock .hud-btn {
+    padding: 6px 9px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .hud-more-btn {
+    display: inline-flex;
+  }
+
+  .hud-more-btn.open {
+    border-color: rgba(255, 217, 114, 0.56);
+    background: rgba(255, 217, 114, 0.16);
+    color: var(--hud-accent, #ffd972);
+  }
+
+  .hud-more-popover {
+    display: grid;
+  }
+
+  .hud-more-popover.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+
+  .hud-more-popover .hud-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    border-radius: 10px;
+  }
+
+  /* Gesture panel becomes a compact bottom sheet on mobile so the tree shines clearly above it */
+  .gesture-drawer {
+    top: auto !important;
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(max(10px, env(safe-area-inset-bottom)) + 50px) !important;
+    width: auto !important;
+    max-height: 44vh !important;
+    border-radius: 16px !important;
+    padding: 11px !important;
+    gap: 8px !important;
+    transform: translateY(22px) !important;
+  }
+
+  .gesture-drawer.open {
+    transform: translateY(0) !important;
+  }
+
+  /* Compact 2-column clickable gesture cards on phones */
+  .guide-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .guide-item {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    gap: 2px !important;
+    padding: 7px 8px !important;
+  }
+
+  .guide-desc {
+    text-align: left !important;
+    font-size: 10px !important;
+  }
+}
+
+@media (max-width: 375px) {
+  .hud-dock .hud-btn {
+    padding: 5px 7px;
+    font-size: 10.5px;
+    gap: 3px;
+  }
+}

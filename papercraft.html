@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Papercraft 立体书圣诞夜 · Winter Diorama</title>
   <link rel="icon" href="data:,">
   <style>
@@ -90,14 +90,6 @@
       transition: opacity 0.25s ease, transform 0.25s ease;
     }
 
-    @media (max-width: 540px) {
-      .hud-dock {
-        flex-wrap: wrap;
-        max-width: calc(100vw - 24px);
-        border-radius: 16px;
-      }
-    }
-
     .hud-btn {
       appearance: none;
       text-decoration: none;
@@ -144,6 +136,7 @@
       transform: translateX(-50%) translateY(8px);
     }
   </style>
+  <link rel="stylesheet" href="./responsive-hud.css?v=20261215a" />
 
   <script type="importmap">
   {
@@ -162,27 +155,22 @@
       <span id="hud-status">折纸展开中</span>
     </div>
     <div class="hud-meta">
-      <span>8瓣插片树 · 折纸礼盒 · 拖拽旋转 / 滚轮缩放 / [H] 隐藏界面</span>
+      <span class="meta-desktop">8瓣插片树 · 折纸礼盒 · 拖拽旋转 / 滚轮缩放 / [H] 隐藏界面</span>
+      <span class="meta-mobile">8瓣插片树 · 单指旋转 · 双指缩放</span>
     </div>
   </header>
 
   <nav class="hud-dock" aria-label="纸艺场景控制栏">
     <button id="btn-replay" class="hud-btn primary" type="button" title="快捷键 R">↻ 重播弹起</button>
     <button id="btn-fold" class="hud-btn" type="button" title="快捷键 F">⇕ 收起折纸</button>
-    <button id="btn-spin" class="hud-btn" type="button" title="快捷键 Space">⏸ 暂停展台</button>
-    <button id="btn-lights" class="hud-btn" type="button" title="快捷键 L">✦ 彩灯:开</button>
+    <button id="btn-spin" class="hud-btn" type="button" data-mobile-secondary title="快捷键 Space">⏸ 暂停展台</button>
+    <button id="btn-lights" class="hud-btn" type="button" data-mobile-secondary title="快捷键 L">✦ 彩灯:开</button>
     <button id="btn-music" class="hud-btn" type="button" title="快捷键 M">♫ 音乐:待播放</button>
-    <a class="hud-btn" href="./ascii.html" title="切换回 ASCII 风格版本">▤ ASCII 版</a>
-    <a class="hud-btn" href="./index.html" title="切换至 3D 圣诞树手势互动版">★ 3D 互动版</a>
+    <a class="hud-btn" href="./ascii.html" data-mobile-secondary title="切换回 ASCII 风格版本">▤ ASCII 版</a>
+    <a class="hud-btn" href="./index.html" data-mobile-secondary title="切换至 3D 圣诞树手势互动版">★ 3D 互动版</a>
   </nav>
 
-  <script>
-    window.addEventListener('keydown', (e) => {
-      if ((e.key === 'h' || e.key === 'H') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
-        document.body.classList.toggle('hud-hidden');
-      }
-    });
-  </script>
-  <script type="module" src="./papercraft/scene.js?v=20261214g"></script>
+  <script type="module" src="./responsive-hud.js?v=20261215a"></script>
+  <script type="module" src="./papercraft/scene.js?v=20261215a"></script>
 </body>
 </html>

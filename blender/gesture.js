@@ -6,8 +6,8 @@ import {
   createHandGestureRecognizer,
   isHalfHeartPose,
   HandRotationTracker,
-} from './gesture-core.js?v=20261214h';
-import { sceneFxApi } from './web.js?v=20261214h';
+} from './gesture-core.js?v=20261215a';
+import { sceneFxApi } from './web.js?v=20261215a';
 
 const GESTURE_LABELS = {
   Open_Palm: '张开手掌 · 星愿绽放',

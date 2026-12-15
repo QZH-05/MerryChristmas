@@ -14,7 +14,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { getPageMusic } from '../christmas-music.js?v=20261214h';
+import { getPageMusic } from '../christmas-music.js?v=20261215a';
 
 const MODEL_PATH = './blender/christmas_tree.glb';
 
@@ -58,11 +58,18 @@ pmrem.dispose();
 const DEFAULT_CAM_POS = new THREE.Vector3(1.18, 0.48, 6.05);
 const DEFAULT_TARGET = new THREE.Vector3(0.04, 1.64, 0.0);
 
+function getHeroCamPos() {
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+  if (aspect >= 0.72) return DEFAULT_CAM_POS.clone();
+  const pull = THREE.MathUtils.clamp(0.75 / Math.max(aspect, 0.44), 1.0, 1.38);
+  return DEFAULT_TARGET.clone().addScaledVector(DEFAULT_CAM_POS.clone().sub(DEFAULT_TARGET), pull);
+}
+
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 160);
 if (angleParam === 'side') {
   camera.position.set(5.95, 0.56, 1.45);
 } else {
-  camera.position.copy(DEFAULT_CAM_POS);
+  camera.position.copy(getHeroCamPos());
 }
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -805,7 +812,7 @@ function applyIntroAtProgress(p01) {
   // Cinematic glide from wide twilight view into low-angle hero orbit
   if (introState.active && !introState.cameraYielded) {
     const camU = easeOutCubic(p);
-    camera.position.lerpVectors(INTRO_CAM_START, DEFAULT_CAM_POS, camU);
+    camera.position.lerpVectors(INTRO_CAM_START, getHeroCamPos(), camU);
     controls.target.lerpVectors(INTRO_TARGET_START, DEFAULT_TARGET, camU);
   }
 }
@@ -1026,7 +1033,7 @@ function setBloom(on) {
 }
 
 function resetCamera() {
-  camera.position.copy(DEFAULT_CAM_POS);
+  camera.position.copy(getHeroCamPos());
   controls.target.copy(DEFAULT_TARGET);
   controls.autoRotate = true;
   fxState.targetStarFocus = 0;
